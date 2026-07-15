@@ -31,7 +31,7 @@
   <div class="workspace">
     <div class="reader">
       <main class="page" id="top">
-        <article class="document" id="document" aria-live="polite"></article>
+        <article class="document" id="document" tabindex="-1" aria-live="polite"></article>
       </main>
 
       <footer class="footer">
@@ -41,8 +41,9 @@
     </div>
 
     <aside class="document-navigation" id="document-navigation" aria-label="Documents">
+      <button class="navigation-peek" type="button" aria-label="Show document navigation">Browse</button>
       <div class="navigation-heading">
-        <span>Documents</span>
+        <span>In this reader</span>
         <button class="navigation-close" id="navigation-close" type="button" aria-label="Close document navigation">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
         </button>

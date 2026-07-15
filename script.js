@@ -19,6 +19,36 @@ const [
   }),
 ]);
 const availableDocumentPaths = new Set(documentPaths);
+const navigationPathByDocumentPath = new Map();
+const documentPathByNavigationPath = new Map();
+const minorTitleWords = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"]);
+
+function humanizePathSegment(segment) {
+  const words = segment.replace(/\.md$/i, "").split(/[-_]+/);
+  return words.map((word, wordIndex) => {
+    const isEdgeWord = wordIndex === 0 || wordIndex === words.length - 1;
+    if (!isEdgeWord && minorTitleWords.has(word)) return word;
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  }).join(" ");
+}
+
+const navigationPaths = documentPaths.map((path) => {
+  const segments = path === defaultDocumentPath
+    ? ["Home"]
+    : path.split("/").map(humanizePathSegment);
+  const baseNavigationPath = segments.join("/");
+  let navigationPath = baseNavigationPath;
+  let duplicateNumber = 2;
+
+  while (documentPathByNavigationPath.has(navigationPath)) {
+    navigationPath = `${baseNavigationPath} (${duplicateNumber})`;
+    duplicateNumber += 1;
+  }
+
+  navigationPathByDocumentPath.set(path, navigationPath);
+  documentPathByNavigationPath.set(navigationPath, path);
+  return navigationPath;
+});
 
 const root = document.documentElement;
 const page = document.querySelector(".page");
@@ -201,15 +231,16 @@ function displayDocumentError(message, statusText) {
 }
 
 function syncTreeSelection(path) {
+  const navigationPath = navigationPathByDocumentPath.get(path);
   syncingTreeSelection = true;
 
   try {
     for (const selectedPath of fileTree.getSelectedPaths()) {
-      if (selectedPath !== path) fileTree.getItem(selectedPath)?.deselect();
+      if (selectedPath !== navigationPath) fileTree.getItem(selectedPath)?.deselect();
     }
 
-    if (path && !fileTree.getSelectedPaths().includes(path)) {
-      fileTree.getItem(path)?.select();
+    if (navigationPath && !fileTree.getSelectedPaths().includes(navigationPath)) {
+      fileTree.getItem(navigationPath)?.select();
     }
   } finally {
     syncingTreeSelection = false;
@@ -235,7 +266,11 @@ function documentTitle(path) {
     .join(" ");
 }
 
-async function navigateToDocument(path, { historyMode = "push", scroll = true } = {}) {
+async function navigateToDocument(path, {
+  focusDocument = false,
+  historyMode = "push",
+  scroll = true,
+} = {}) {
   const currentRequest = ++documentRequest;
   updateDocumentURL(path, historyMode);
 
@@ -274,6 +309,7 @@ async function navigateToDocument(path, { historyMode = "push", scroll = true } 
     }
     if (scroll) scrollTo({ top: 0, behavior: "instant" });
     setNavigationOpen(false);
+    if (focusDocument) output.focus({ preventScroll: true });
   } catch (error) {
     if (currentRequest !== documentRequest) return;
     selectedDocumentPath = undefined;
@@ -285,17 +321,38 @@ async function navigateToDocument(path, { historyMode = "push", scroll = true } 
 }
 
 const fileTree = new FileTree({
-  paths: documentPaths,
+  paths: navigationPaths,
   density: "compact",
-  icons: "minimal",
+  icons: { set: "none" },
   initialExpansion: 1,
+  unsafeCSS: `
+    [data-item-section="icon"] {
+      display: none;
+    }
+
+    [data-item-type="folder"] > [data-item-section="content"] {
+      color: var(--trees-fg-muted);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    [data-type="item"][data-item-selected="true"] {
+      background: transparent;
+      box-shadow: inset 1px 0 var(--trees-accent);
+      font-weight: 600;
+    }
+  `,
   onSelectionChange(paths) {
     if (syncingTreeSelection) return;
 
-    const path = [...paths].reverse().find((candidate) => (
-      candidate !== selectedDocumentPath && availableDocumentPaths.has(candidate)
-    ));
-    if (path) void navigateToDocument(path);
+    const navigationPath = [...paths].reverse().find((candidate) => {
+      const path = documentPathByNavigationPath.get(candidate);
+      return path && path !== selectedDocumentPath;
+    });
+    const path = documentPathByNavigationPath.get(navigationPath);
+    if (path) void navigateToDocument(path, { focusDocument: true });
   },
 });
 

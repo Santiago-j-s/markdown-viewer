@@ -34,7 +34,7 @@ surfaces:
 2. Global rules establish box sizing, scrolling, selection, the page
    background, and base typography.
 3. Page-shell components follow roughly the same order as the HTML: progress
-   indicator, top bar, controls, paper, document, and navigation rail.
+   indicator, top bar, controls, paper, document, and responsive navigation.
 4. Element selectors style the HTML produced from Markdown, including
    headings, prose, lists, quotations, inline code, and horizontal rules.
 5. Component rules style structures added during rendering: highlighted code
@@ -57,8 +57,11 @@ unrelated colors. The diagram-specific variables bridge the page theme into
 Beautiful Mermaid's generated SVG.
 
 The CSS also owns structural alignment and the startup visibility contract.
-Parent grid containers place the header controls, paper surface, and footer;
-their children do not position themselves with compensating margins. The
+Parent grid containers place the header controls, centered paper surface, and
+footer; their children do not position themselves with compensating margins.
+On wide screens, document navigation is a fixed right-edge rail that reserves
+no reader width and reveals its tree on hover or keyboard focus. At narrower
+widths, the top-bar control opens the same tree as a drawer with a scrim. The
 layout reserves stable geometry for the scrollbar and theme button while
 keeping unfinished surfaces invisible. The JavaScript does not calculate that
 layout; it only changes the readiness attributes and classes that activate the
@@ -90,12 +93,13 @@ The `<body>` initially contains structural elements but no rendered article:
 - `.progress` is the fixed reading-progress line.
 - `.topbar` contains the identity, reserved status slot, navigation control, and
   theme button.
-- `.workspace` aligns the reader with the document-navigation rail.
+- `.workspace` contains the centered reader and responsive document navigation.
 - `.reader` groups the paper and footer and owns their alignment and gap.
 - `.page` is the paper surface.
 - `#document` is the empty article that receives rendered HTML.
 - `.footer` describes the local rendering stack.
-- `.document-navigation` hosts the path-first file tree.
+- `.document-navigation` contains the right-edge browse affordance, drawer
+  controls, and file tree.
 
 The shell gives CSS stable elements to size before asynchronous dependencies
 finish loading. The header may be displayed immediately, but the page, footer,
@@ -121,11 +125,19 @@ or DOM elements created by earlier steps.
 
 ### 1. Discover documents, select a path, and choose a theme
 
-The browser receives canonical Markdown paths from `/api/documents` and passes
-them to Pierre Trees. The `doc` query parameter selects one of those paths;
-without it, the runtime selects `document.md`. The selected source is fetched
-from `/api/document` and stored in `source` for rendering. Browser Back and
-Forward load the path represented by the restored URL.
+The browser receives canonical Markdown paths from `/api/documents`. It derives
+humanized paths for Pierre Trees, such as `Home` for `document.md` and
+`Docs/Architecture` for `docs/architecture.md`, while retaining maps in both
+directions. Tree labels therefore remain readable without changing the path
+used by the server or URL. If two canonical paths humanize to the same tree
+path, the runtime adds a numeric suffix to keep the display paths unique.
+
+The `doc` query parameter selects one canonical path; without it, the runtime
+selects `document.md`. The selected source is fetched from `/api/document` and
+stored in `source` for rendering. Browser Back and Forward load the path
+represented by the restored URL. Selecting a tree item maps its humanized path
+back to the canonical path, loads the document, closes the mobile drawer when
+present, and moves keyboard focus to the rendered article.
 
 The initial theme comes from `localStorage` when the reader has selected one
 before. Otherwise it comes from `prefers-color-scheme`. Assigning the result to
@@ -200,10 +212,13 @@ Once code frames exist, each copy button receives a click handler. The handler
 reads the displayed code and writes it to the browser clipboard. This is a
 browser side effect; it does not send data over the network.
 
-The two page-level interactions are registered separately:
+The page-level interactions are registered separately:
 
 - The theme button mutates the in-memory `theme`, persists the choice in
   `localStorage`, changes `data-theme`, and reruns `renderDocument()`.
+- The navigation toggle, close control, scrim, and Escape key mutate
+  `data-navigation` for the narrow-screen drawer. Wide-screen disclosure is a
+  CSS hover and focus-within behavior and does not add navigation state.
 - The scroll handler reads the current scroll position and updates the progress
   element's CSS transform. It does not rerender Markdown.
 
@@ -306,6 +321,8 @@ change.
 - Do not reveal the page before all visible enhancements are complete.
 - Do not remove reserved header geometry without rechecking layout shift.
 - Do not recreate the Shiki highlighter for every theme change.
+- Do not use humanized tree labels as server paths; map them back to discovered
+  canonical paths before loading or updating the URL.
 - Do not turn an arbitrary document query into a filesystem read; retain the
   server-side discovered-path check.
 
