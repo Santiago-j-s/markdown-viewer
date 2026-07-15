@@ -2,24 +2,23 @@
 
 ## Purpose and scope
 
-`index.html` and `styles.css` are the canonical implementation of Markdown
-Reader. The HTML file is both a document template and the browser runtime that
-displays the document; the stylesheet owns its visual system and layout. There
-is no build step: the browser loads both files, fetches the pinned CDN
-dependencies, reads the embedded Markdown, and constructs the finished reading
-surface.
+`index.html`, `styles.css`, and `script.js` are the canonical implementation of
+Markdown Reader. The HTML file owns the page shell and embedded content, the
+stylesheet owns presentation and layout, and the JavaScript file owns imports,
+rendering, and interactions. There is no build step: the browser loads these
+files, fetches the pinned CDN dependencies, reads the embedded Markdown, and
+constructs the finished reading surface.
 
 Copies of `index.html` that contain different Markdown are document instances.
 They are not separate implementations and should not be interpreted as modules
 that must evolve independently. This document describes only the canonical
-implementation in `index.html` and `styles.css`.
+implementation in `index.html`, `styles.css`, and `script.js`.
 
-## HTML and CSS responsibilities
+## File responsibilities
 
-Read `index.html` as three consecutive regions backed by one stylesheet, each
-with a different responsibility.
+Read the implementation as three files with distinct responsibilities.
 
-### Stylesheet: visual system and layout
+### `styles.css`: visual system and layout
 
 The `<head>` contains document metadata, the inline favicon, remote font
 declarations, and a link to `styles.css`. The stylesheet contains:
@@ -40,7 +39,9 @@ keeping unfinished surfaces invisible. The JavaScript does not calculate that
 layout; it only changes the readiness attributes and classes that activate the
 CSS.
 
-### 1. Static page shell
+### `index.html`: page shell and document content
+
+#### Static page shell
 
 The `<body>` initially contains structural elements but no rendered article:
 
@@ -55,7 +56,7 @@ The shell gives CSS stable elements to size before asynchronous dependencies
 finish loading. The header may be displayed immediately, but the page, footer,
 status text, and theme control do not become visible until rendering finishes.
 
-### 2. Embedded Markdown source
+#### Embedded Markdown source
 
 The inert source block is the document input:
 
@@ -74,11 +75,12 @@ The closing `</script>` sequence cannot appear literally inside this source
 block, even in a Markdown code fence, because the HTML parser would treat it as
 the end of the element.
 
-### 3. ES-module rendering runtime
+### `script.js`: ES-module rendering runtime
 
-The final `<script type="module">` imports Marked, DOMPurify, Shiki, and
-Beautiful Mermaid from pinned jsDelivr URLs. It owns parsing, generated markup,
-runtime interaction, and the transition to the ready state.
+The final `<script type="module" src="script.js"></script>` loads the runtime.
+`script.js` imports Marked, DOMPurify, Shiki, and Beautiful Mermaid from pinned
+jsDelivr URLs. It owns parsing, generated markup, runtime interaction, and the
+transition to the ready state.
 
 Because this is a module script, its dependencies must load before its body can
 run. An internet connection is therefore part of the runtime requirement even
@@ -196,9 +198,9 @@ The runtime has three small pieces of mutable state:
 
 | State | Owner | Lifetime | Consequence |
 | --- | --- | --- | --- |
-| `theme` | Module script | Current page | Selects Shiki and page colors |
+| `theme` | `script.js` | Current page | Selects Shiki and page colors |
 | Theme preference | `localStorage` | Future visits | Overrides the OS preference |
-| `highlighter` | Module script | Current page | Reuses loaded themes and grammars |
+| `highlighter` | `script.js` | Current page | Reuses loaded themes and grammars |
 
 The embedded Markdown is captured as an immutable string during startup. The
 rendered article is derived from that string and may be replaced when the theme
@@ -243,7 +245,7 @@ initially hidden header controls.
 
 ### Change parsing or rendering behavior
 
-Work inside `renderDocument()` and preserve the sequence:
+Work inside `renderDocument()` in `script.js` and preserve the sequence:
 
 ```text
 highlight tokens

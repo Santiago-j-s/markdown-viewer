@@ -35,7 +35,7 @@ Write or paste Markdown here.
 </script>
 ```
 
-The surrounding HTML and rendering script, along with `styles.css`, can remain unchanged.
+The surrounding HTML, `styles.css`, and `script.js` can remain unchanged.
 
 ## Syntax highlighting
 
@@ -83,16 +83,18 @@ The canonical implementation and its documentation are:
 markdown/
 ├── docs/
 │   └── architecture.md  # Maintainer model and runtime ordering
-├── index.html            # Content, page shell, and rendering logic
+├── index.html            # Page shell and embedded Markdown content
+├── script.js             # Imports, rendering, and interactions
 ├── styles.css            # Visual system, layout, and responsive styles
 └── README.md              # Usage reference
 ```
 
-`index.html` owns the document content and browser runtime. `styles.css` owns
-the visuals and layout.
+`index.html` owns the page shell and embedded document content. `styles.css`
+owns presentation and layout. `script.js` owns imports, rendering, and
+interactions.
 
 ## Documentation
 
-See [Architecture](docs/architecture.md) for how `index.html` and `styles.css`
-divide responsibilities, how the browser constructs the document, and which
-ordering and security invariants maintainers should preserve.
+See [Architecture](docs/architecture.md) for how `index.html`, `styles.css`, and
+`script.js` divide responsibilities, how the browser constructs the document,
+and which ordering and security invariants maintainers should preserve.
