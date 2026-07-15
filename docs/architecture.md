@@ -30,10 +30,13 @@ for the two themes. Component rules consume those variables instead of owning
 unrelated colors. The diagram-specific variables bridge the page theme into
 Beautiful Mermaid's generated SVG.
 
-The CSS also owns the startup visibility contract. It reserves stable geometry
-for the scrollbar, status text, and theme button while keeping unfinished
-surfaces invisible. The JavaScript does not calculate that layout; it only
-changes the readiness attributes and classes that activate the CSS.
+The CSS also owns structural alignment and the startup visibility contract.
+Parent grid containers place the header controls, paper surface, and footer;
+their children do not position themselves with compensating margins. The
+layout reserves stable geometry for the scrollbar and theme button while
+keeping unfinished surfaces invisible. The JavaScript does not calculate that
+layout; it only changes the readiness attributes and classes that activate the
+CSS.
 
 ### 2. Static page shell
 
@@ -41,6 +44,7 @@ The `<body>` initially contains structural elements but no rendered article:
 
 - `.progress` is the fixed reading-progress line.
 - `.topbar` contains the identity, reserved status slot, and theme button.
+- `.reader` groups the paper and footer and owns their alignment and gap.
 - `.page` is the paper surface.
 - `#document` is the empty article that receives rendered HTML.
 - `.footer` describes the local rendering stack.
@@ -230,8 +234,10 @@ continue to belong to the same theme.
 ### Change typography or page composition
 
 Edit the component CSS and static shell together when their geometry is
-coupled. In particular, preserve reserved dimensions for initially hidden
-header controls.
+coupled. Let the nearest parent grid own component placement and spacing; keep
+child margins for prose rhythm or deliberate optical alignment rather than
+structural positioning. In particular, preserve reserved dimensions for
+initially hidden header controls.
 
 ### Change parsing or rendering behavior
 
