@@ -2,21 +2,20 @@
 
 ## Purpose and scope
 
-`index.html`, `styles.css`, and `script.js` are the canonical implementation of
-Markdown Reader. The HTML file owns the page shell and embedded content, the
-stylesheet owns presentation and layout, and the JavaScript file owns imports,
-rendering, and interactions. There is no build step: the browser loads these
-files, fetches the pinned CDN dependencies, reads the embedded Markdown, and
-constructs the finished reading surface.
+`document.md`, `index.html`, `styles.css`, and `script.js` are the canonical
+implementation of Markdown Reader. The Markdown file owns the document content,
+the HTML file owns the page shell, the stylesheet owns presentation and layout,
+and the JavaScript file owns imports, rendering, and interactions. Bun serves
+the files locally and resolves the Markdown text import in memory; the browser
+fetches the pinned CDN dependencies and constructs the finished reading
+surface. There is no package manifest, separate build step, or generated output.
 
-Copies of `index.html` that contain different Markdown are document instances.
-They are not separate implementations and should not be interpreted as modules
-that must evolve independently. This document describes only the canonical
-implementation in `index.html`, `styles.css`, and `script.js`.
+This document describes only the canonical implementation in `document.md`,
+`index.html`, `styles.css`, and `script.js`.
 
 ## File responsibilities
 
-Read the implementation as three files with distinct responsibilities.
+Read the implementation as four files with distinct responsibilities.
 
 ### `styles.css`: visual system and layout
 
@@ -39,7 +38,13 @@ keeping unfinished surfaces invisible. The JavaScript does not calculate that
 layout; it only changes the readiness attributes and classes that activate the
 CSS.
 
-### `index.html`: page shell and document content
+### `document.md`: document content
+
+`document.md` is the content-editing boundary. Bun's text loader exposes the
+complete file as the default export consumed by `script.js`. Editing this file
+changes the document without changing the viewer runtime.
+
+### `index.html`: page shell
 
 #### Static page shell
 
@@ -56,44 +61,29 @@ The shell gives CSS stable elements to size before asynchronous dependencies
 finish loading. The header may be displayed immediately, but the page, footer,
 status text, and theme control do not become visible until rendering finishes.
 
-#### Embedded Markdown source
-
-The inert source block is the document input:
-
-```html
-<script id="markdown" type="text/markdown">
-# Document content
-</script>
-```
-
-`text/markdown` is not an executable script type, so the browser leaves its
-contents untouched. The module script reads the block's `textContent`. This is
-the intended content-editing boundary: replacing this text changes the
-document without changing the viewer runtime.
-
-The closing `</script>` sequence cannot appear literally inside this source
-block, even in a Markdown code fence, because the HTML parser would treat it as
-the end of the element.
-
 ### `script.js`: ES-module rendering runtime
 
 The final `<script type="module" src="script.js"></script>` loads the runtime.
-`script.js` imports Marked, DOMPurify, Shiki, and Beautiful Mermaid from pinned
-jsDelivr URLs. It owns parsing, generated markup, runtime interaction, and the
-transition to the ready state.
+`script.js` imports `document.md` with Bun's `type: "text"` import attribute and
+loads Marked, DOMPurify, Shiki, and Beautiful Mermaid concurrently through
+dynamic imports from pinned jsDelivr URLs. The dynamic imports leave remote
+module loading to the browser instead of Bun's frontend bundler. The script owns
+parsing, generated markup, runtime interaction, and the transition to the ready
+state.
 
-Because this is a module script, its dependencies must load before its body can
-run. An internet connection is therefore part of the runtime requirement even
-though the project has no locally installed packages.
+Bun's frontend development server transforms the Markdown import before serving
+the module to the browser. This import is not expected to run through a plain
+static file server. Rendering waits for the CDN dependencies to load, so an
+internet connection remains part of the runtime requirement.
 
-## How the browser constructs the document
+## How Bun and the browser construct the document
 
 The rendering sequence is deliberately ordered. Later steps operate on values
 or DOM elements created by earlier steps.
 
 ### 1. Capture stable inputs and select a theme
 
-The module stores references to the shell elements and reads the embedded
+The module stores references to the shell elements and trims the imported
 Markdown once into `source`.
 
 The initial theme comes from `localStorage` when the reader has selected one
@@ -202,7 +192,7 @@ The runtime has three small pieces of mutable state:
 | Theme preference | `localStorage` | Future visits | Overrides the OS preference |
 | `highlighter` | `script.js` | Current page | Reuses loaded themes and grammars |
 
-The embedded Markdown is captured as an immutable string during startup. The
+The imported Markdown is captured as an immutable string during startup. The
 rendered article is derived from that string and may be replaced when the theme
 changes. No application state is sent to a server.
 
@@ -226,8 +216,7 @@ associated reserved dimensions are what prevent cumulative layout shift.
 
 ### Replace document content
 
-Edit only the `script[type="text/markdown"]` contents. This is the normal way to
-create a document instance.
+Edit `document.md`. This is the normal way to change the rendered document.
 
 ### Change the color system
 

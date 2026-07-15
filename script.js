@@ -1,12 +1,21 @@
-import { Marked } from "https://cdn.jsdelivr.net/npm/marked@16.1.1/+esm";
-import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.2.6/+esm";
-import { bundledLanguages, getSingletonHighlighter } from "https://cdn.jsdelivr.net/npm/shiki@3.19.0/+esm";
-import { fromShikiTheme, renderMermaidSVG } from "https://cdn.jsdelivr.net/npm/beautiful-mermaid@1.1.3/+esm";
+import markdown from "./document.md" with { type: "text" };
+
+const [
+  { Marked },
+  { default: DOMPurify },
+  { bundledLanguages, getSingletonHighlighter },
+  { fromShikiTheme, renderMermaidSVG },
+] = await Promise.all([
+  import("https://cdn.jsdelivr.net/npm/marked@16.1.1/+esm"),
+  import("https://cdn.jsdelivr.net/npm/dompurify@3.2.6/+esm"),
+  import("https://cdn.jsdelivr.net/npm/shiki@3.19.0/+esm"),
+  import("https://cdn.jsdelivr.net/npm/beautiful-mermaid@1.1.3/+esm"),
+]);
 
 const root = document.documentElement;
 const page = document.querySelector(".page");
 const output = document.querySelector("#document");
-const source = document.querySelector("#markdown").textContent.trim();
+const source = markdown.trim();
 const status = document.querySelector(".status");
 const progress = document.querySelector(".progress");
 const themeToggle = document.querySelector("#theme-toggle");

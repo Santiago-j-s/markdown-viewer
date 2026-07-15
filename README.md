@@ -1,41 +1,37 @@
 # Markdown Reader
 
-A polished Markdown viewer with no build step and no local dependencies.
+A polished local Markdown viewer with no package manifest or local dependencies.
 
-It renders embedded Markdown using:
+It renders `document.md` using:
 
 - [Marked](https://marked.js.org/) for GitHub-flavored Markdown
 - [Shiki](https://shiki.style/) for syntax highlighting
 - [Beautiful Mermaid](https://agents.craft.do/mermaid) for diagrams
 - [DOMPurify](https://github.com/cure53/DOMPurify) for sanitization
 
-All libraries are loaded as pinned ES modules from jsDelivr.
+All libraries are loaded as pinned ES modules from jsDelivr. Bun serves the
+viewer locally and imports the Markdown file as text in memory; there is no
+separate build step or generated output directory.
 
 ## Run it
 
-Serve the directory with any static web server:
+Start Bun's frontend development server:
 
 ```bash
-python3 -m http.server 4173
+bun ./index.html
 ```
 
-Then open [http://localhost:4173](http://localhost:4173).
+Open the local URL printed by Bun. The page reloads when the Markdown or viewer
+files change.
+
+No `package.json` or Bun configuration file is required.
 
 An internet connection is required to load the CDN modules and web fonts.
 
 ## Add your Markdown
 
-Open `index.html` and replace the contents of the embedded Markdown block:
-
-```html
-<script id="markdown" type="text/markdown">
-# Your document
-
-Write or paste Markdown here.
-</script>
-```
-
-The surrounding HTML, `styles.css`, and `script.js` can remain unchanged.
+Write or paste Markdown in `document.md`. The surrounding `index.html`,
+`styles.css`, and `script.js` can remain unchanged.
 
 ## Syntax highlighting
 
@@ -83,18 +79,20 @@ The canonical implementation and its documentation are:
 markdown/
 ├── docs/
 │   └── architecture.md  # Maintainer model and runtime ordering
-├── index.html            # Page shell and embedded Markdown content
+├── document.md           # Markdown document source
+├── index.html            # Page shell
 ├── script.js             # Imports, rendering, and interactions
 ├── styles.css            # Visual system, layout, and responsive styles
 └── README.md              # Usage reference
 ```
 
-`index.html` owns the page shell and embedded document content. `styles.css`
-owns presentation and layout. `script.js` owns imports, rendering, and
-interactions.
+`document.md` owns the document content. `index.html` owns the page shell.
+`styles.css` owns presentation and layout. `script.js` owns imports, rendering,
+and interactions.
 
 ## Documentation
 
-See [Architecture](docs/architecture.md) for how `index.html`, `styles.css`, and
-`script.js` divide responsibilities, how the browser constructs the document,
-and which ordering and security invariants maintainers should preserve.
+See [Architecture](docs/architecture.md) for how `document.md`, `index.html`,
+`styles.css`, and `script.js` divide responsibilities, how Bun and the browser
+construct the document, and which ordering and security invariants maintainers
+should preserve.
