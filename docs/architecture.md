@@ -25,6 +25,33 @@ declarations, and a link to `styles.css`. The stylesheet contains:
 - theme color variables
 - all component, responsive, motion, and print styles
 
+#### Stylesheet organization
+
+`styles.css` is ordered from shared foundations to increasingly specific
+surfaces:
+
+1. `:root` defines the light-theme palette and contains the nested
+   `&[data-theme="dark"]` override.
+2. Global rules establish box sizing, scrolling, selection, the page
+   background, and base typography.
+3. Page-shell components follow roughly the same order as the HTML:
+   progress indicator, top bar, identity, theme control, paper, and document.
+4. Element selectors style the HTML produced from Markdown, including
+   headings, prose, lists, quotations, inline code, and horizontal rules.
+5. Component rules style structures added during rendering: highlighted code
+   frames, Mermaid diagrams, table wrappers, images, and error states.
+6. Reader and footer rules finish the main layout.
+7. Media queries collect narrow-screen, reduced-motion, and print behavior at
+   the end of the file.
+
+Native CSS nesting keeps a component's descendants, states, and
+pseudo-elements with the rule that owns them. For example, `.icon-button`
+contains its ready, hover, icon, and dark-theme rules. Shared Markdown element
+selectors remain top-level because they apply to generated article content
+rather than one hand-authored component. This organization keeps related rules
+local without adding cascade layers or abstractions that a single stylesheet
+does not need.
+
 The CSS variables in `:root` and `[data-theme="dark"]` are the visual contract
 for the two themes. Component rules consume those variables instead of owning
 unrelated colors. The diagram-specific variables bridge the page theme into
