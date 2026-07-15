@@ -1,6 +1,6 @@
 # Markdown Reader
 
-A polished, single-file Markdown viewer with no build step and no local dependencies.
+A polished Markdown viewer with no build step and no local dependencies.
 
 It renders embedded Markdown using:
 
@@ -35,7 +35,7 @@ Write or paste Markdown here.
 </script>
 ```
 
-The surrounding HTML, styles, and rendering script can remain unchanged.
+The surrounding HTML and rendering script, along with `styles.css`, can remain unchanged.
 
 ## Syntax highlighting
 
@@ -83,14 +83,16 @@ The canonical implementation and its documentation are:
 markdown/
 ├── docs/
 │   └── architecture.md  # Maintainer model and runtime ordering
-├── index.html            # Content, styles, and rendering logic
+├── index.html            # Content, page shell, and rendering logic
+├── styles.css            # Visual system, layout, and responsive styles
 └── README.md              # Usage reference
 ```
 
-The application itself remains entirely contained in `index.html`.
+`index.html` owns the document content and browser runtime. `styles.css` owns
+the visuals and layout.
 
 ## Documentation
 
-See [Architecture](docs/architecture.md) for how `index.html` is structured,
-how the browser constructs the document, and which ordering and security
-invariants maintainers should preserve.
+See [Architecture](docs/architecture.md) for how `index.html` and `styles.css`
+divide responsibilities, how the browser constructs the document, and which
+ordering and security invariants maintainers should preserve.

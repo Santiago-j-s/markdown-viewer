@@ -2,26 +2,28 @@
 
 ## Purpose and scope
 
-`index.html` is the canonical implementation of Markdown Reader. It is both a
-document template and the browser runtime that displays the document. There is
-no build step: the browser loads the file, fetches its pinned CDN dependencies,
-reads the embedded Markdown, and constructs the finished reading surface.
+`index.html` and `styles.css` are the canonical implementation of Markdown
+Reader. The HTML file is both a document template and the browser runtime that
+displays the document; the stylesheet owns its visual system and layout. There
+is no build step: the browser loads both files, fetches the pinned CDN
+dependencies, reads the embedded Markdown, and constructs the finished reading
+surface.
 
 Copies of `index.html` that contain different Markdown are document instances.
 They are not separate implementations and should not be interpreted as modules
 that must evolve independently. This document describes only the canonical
-implementation in `index.html`.
+implementation in `index.html` and `styles.css`.
 
-## The four regions of `index.html`
+## HTML and CSS responsibilities
 
-Read the file as four consecutive regions with different responsibilities.
+Read `index.html` as three consecutive regions backed by one stylesheet, each
+with a different responsibility.
 
-### 1. Document metadata and visual system
+### Stylesheet: visual system and layout
 
-The `<head>` contains:
+The `<head>` contains document metadata, the inline favicon, remote font
+declarations, and a link to `styles.css`. The stylesheet contains:
 
-- document metadata and the inline favicon
-- remote font declarations
 - theme color variables
 - all component, responsive, motion, and print styles
 
@@ -38,7 +40,7 @@ keeping unfinished surfaces invisible. The JavaScript does not calculate that
 layout; it only changes the readiness attributes and classes that activate the
 CSS.
 
-### 2. Static page shell
+### 1. Static page shell
 
 The `<body>` initially contains structural elements but no rendered article:
 
@@ -53,7 +55,7 @@ The shell gives CSS stable elements to size before asynchronous dependencies
 finish loading. The header may be displayed immediately, but the page, footer,
 status text, and theme control do not become visible until rendering finishes.
 
-### 3. Embedded Markdown source
+### 2. Embedded Markdown source
 
 The inert source block is the document input:
 
@@ -72,7 +74,7 @@ The closing `</script>` sequence cannot appear literally inside this source
 block, even in a Markdown code fence, because the HTML parser would treat it as
 the end of the element.
 
-### 4. ES-module rendering runtime
+### 3. ES-module rendering runtime
 
 The final `<script type="module">` imports Marked, DOMPurify, Shiki, and
 Beautiful Mermaid from pinned jsDelivr URLs. It owns parsing, generated markup,
