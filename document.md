@@ -52,4 +52,4 @@ flowchart LR
 
 ---
 
-Run `bun ./index.html` and begin writing.
+Run `bun --port 5000 ./index.html` and begin writing.

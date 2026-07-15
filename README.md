@@ -18,7 +18,7 @@ separate build step or generated output directory.
 Start Bun's frontend development server:
 
 ```bash
-bun ./index.html
+bun --port 5000 ./index.html
 ```
 
 Open the local URL printed by Bun. The page reloads when the Markdown or viewer
