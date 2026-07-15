@@ -1,31 +1,50 @@
-import markdown from "./document.md" with { type: "text" };
+const defaultDocumentPath = "document.md";
 
 const [
   { Marked },
   { default: DOMPurify },
   { bundledLanguages, getSingletonHighlighter },
   { fromShikiTheme, renderMermaidSVG },
+  { FileTree },
+  documentPaths,
 ] = await Promise.all([
   import("https://cdn.jsdelivr.net/npm/marked@16.1.1/+esm"),
   import("https://cdn.jsdelivr.net/npm/dompurify@3.2.6/+esm"),
   import("https://cdn.jsdelivr.net/npm/shiki@3.19.0/+esm"),
   import("https://cdn.jsdelivr.net/npm/beautiful-mermaid@1.1.3/+esm"),
+  import("https://cdn.jsdelivr.net/npm/@pierre/trees@1.0.0-beta.5/+esm"),
+  fetch("/api/documents", { cache: "no-store" }).then(async (response) => {
+    if (!response.ok) throw new Error(`Could not list documents (${response.status})`);
+    return response.json();
+  }),
 ]);
+const availableDocumentPaths = new Set(documentPaths);
 
 const root = document.documentElement;
 const page = document.querySelector(".page");
 const output = document.querySelector("#document");
-const source = markdown.trim();
 const status = document.querySelector(".status");
 const progress = document.querySelector(".progress");
 const themeToggle = document.querySelector("#theme-toggle");
+const navigationToggle = document.querySelector("#navigation-toggle");
+const navigationClose = document.querySelector("#navigation-close");
+const navigationScrim = document.querySelector("#navigation-scrim");
+const treeContainer = document.querySelector("#document-tree");
 const preferredDark = matchMedia("(prefers-color-scheme: dark)").matches;
 let theme = localStorage.getItem("markdown-theme") || (preferredDark ? "dark" : "light");
 let highlighter;
+let source = "";
+let selectedDocumentPath;
+let documentRequest = 0;
+let renderVersion = 0;
+let syncingTreeSelection = false;
 
 root.dataset.theme = theme;
 
 async function renderDocument() {
+  const currentRender = ++renderVersion;
+  const renderingSource = source;
+
   try {
     highlighter ||= await getSingletonHighlighter({
       themes: ["github-light", "github-dark"],
@@ -79,7 +98,9 @@ async function renderDocument() {
       },
     });
 
-    const html = await marked.parse(source);
+    const html = await marked.parse(renderingSource);
+    if (currentRender !== renderVersion) return;
+
     output.innerHTML = DOMPurify.sanitize(html, {
       USE_PROFILES: { html: true },
       ADD_ATTR: ["target"],
@@ -145,7 +166,7 @@ async function renderDocument() {
       });
     });
 
-    status.textContent = `${Math.max(1, Math.round(source.split(/\s+/).length / 220))} min read`;
+    status.textContent = `${Math.max(1, Math.round(renderingSource.split(/\s+/).length / 220))} min read`;
     root.dataset.ready = "";
     page.classList.add("ready");
   } catch (error) {
@@ -160,11 +181,149 @@ async function renderDocument() {
   }
 }
 
+function setNavigationOpen(open) {
+  if (open) root.dataset.navigation = "open";
+  else delete root.dataset.navigation;
+
+  navigationToggle.ariaExpanded = String(open);
+  navigationToggle.ariaLabel = open ? "Close document navigation" : "Open document navigation";
+}
+
+function displayDocumentError(message, statusText) {
+  ++renderVersion;
+  const errorState = document.createElement("div");
+  errorState.className = "error-state";
+  errorState.textContent = message;
+  output.replaceChildren(errorState);
+  status.textContent = statusText;
+  root.dataset.ready = "";
+  page.classList.add("ready");
+}
+
+function syncTreeSelection(path) {
+  syncingTreeSelection = true;
+
+  try {
+    for (const selectedPath of fileTree.getSelectedPaths()) {
+      if (selectedPath !== path) fileTree.getItem(selectedPath)?.deselect();
+    }
+
+    if (path && !fileTree.getSelectedPaths().includes(path)) {
+      fileTree.getItem(path)?.select();
+    }
+  } finally {
+    syncingTreeSelection = false;
+  }
+}
+
+function updateDocumentURL(path, mode) {
+  if (mode === "none") return;
+
+  const url = new URL(location.href);
+  if (path === defaultDocumentPath) url.searchParams.delete("doc");
+  else url.searchParams.set("doc", path);
+  history[mode === "replace" ? "replaceState" : "pushState"]({}, "", url);
+}
+
+function documentTitle(path) {
+  if (path === defaultDocumentPath) return "Markdown Reader";
+
+  const filename = path.split("/").at(-1).replace(/\.md$/i, "");
+  return filename
+    .split(/[-_]+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+async function navigateToDocument(path, { historyMode = "push", scroll = true } = {}) {
+  const currentRequest = ++documentRequest;
+  updateDocumentURL(path, historyMode);
+
+  if (!availableDocumentPaths.has(path)) {
+    selectedDocumentPath = undefined;
+    document.title = "Document not found · Markdown Reader";
+    syncTreeSelection();
+    displayDocumentError(`Document not found.\n\n${path}`, "Not found");
+    setNavigationOpen(false);
+    return;
+  }
+
+  status.textContent = "Loading";
+
+  try {
+    const response = await fetch(`/api/document?path=${encodeURIComponent(path)}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error(`Could not load document (${response.status})`);
+
+    const markdown = await response.text();
+    if (currentRequest !== documentRequest) return;
+
+    source = markdown.trim();
+    selectedDocumentPath = path;
+    document.title = path === defaultDocumentPath
+      ? "Markdown Reader"
+      : `${documentTitle(path)} · Markdown Reader`;
+    syncTreeSelection(path);
+    await renderDocument();
+
+    if (currentRequest !== documentRequest) return;
+    const renderedHeading = output.querySelector("h1")?.textContent.trim();
+    if (path !== defaultDocumentPath && renderedHeading) {
+      document.title = `${renderedHeading} · Markdown Reader`;
+    }
+    if (scroll) scrollTo({ top: 0, behavior: "instant" });
+    setNavigationOpen(false);
+  } catch (error) {
+    if (currentRequest !== documentRequest) return;
+    selectedDocumentPath = undefined;
+    syncTreeSelection();
+    displayDocumentError(`Could not load this document.\n\n${error.message}`, "Load failed");
+    setNavigationOpen(false);
+    console.error(error);
+  }
+}
+
+const fileTree = new FileTree({
+  paths: documentPaths,
+  density: "compact",
+  icons: "minimal",
+  initialExpansion: 1,
+  onSelectionChange(paths) {
+    if (syncingTreeSelection) return;
+
+    const path = [...paths].reverse().find((candidate) => (
+      candidate !== selectedDocumentPath && availableDocumentPaths.has(candidate)
+    ));
+    if (path) void navigateToDocument(path);
+  },
+});
+
+fileTree.render({ containerWrapper: treeContainer });
+
 themeToggle.addEventListener("click", async () => {
   theme = theme === "dark" ? "light" : "dark";
   root.dataset.theme = theme;
   localStorage.setItem("markdown-theme", theme);
-  await renderDocument();
+  if (selectedDocumentPath) await renderDocument();
+});
+
+navigationToggle.addEventListener("click", () => {
+  setNavigationOpen(root.dataset.navigation !== "open");
+});
+navigationClose.addEventListener("click", () => setNavigationOpen(false));
+navigationScrim.addEventListener("click", () => setNavigationOpen(false));
+
+addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && root.dataset.navigation === "open") {
+    setNavigationOpen(false);
+    navigationToggle.focus();
+  }
+});
+
+addEventListener("popstate", () => {
+  const path = new URL(location.href).searchParams.get("doc") || defaultDocumentPath;
+  void navigateToDocument(path, { historyMode: "none" });
 });
 
 addEventListener("scroll", () => {
@@ -173,4 +332,5 @@ addEventListener("scroll", () => {
   progress.style.transform = `scaleX(${Math.min(1, Math.max(0, ratio))})`;
 }, { passive: true });
 
-await renderDocument();
+const initialDocumentPath = new URL(location.href).searchParams.get("doc") || defaultDocumentPath;
+await navigateToDocument(initialDocumentPath, { historyMode: "none", scroll: false });

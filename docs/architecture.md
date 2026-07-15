@@ -2,20 +2,19 @@
 
 ## Purpose and scope
 
-`document.md`, `index.html`, `styles.css`, and `script.js` are the canonical
-implementation of Markdown Reader. The Markdown file owns the document content,
-the HTML file owns the page shell, the stylesheet owns presentation and layout,
-and the JavaScript file owns imports, rendering, and interactions. Bun serves
-the files locally and resolves the Markdown text import in memory; the browser
-fetches the pinned CDN dependencies and constructs the finished reading
-surface. There is no package manifest, separate build step, or generated output.
+`server.js`, the Markdown sources, `index.html`, `styles.css`, and `script.js`
+are the canonical implementation of Markdown Reader. Markdown files own document
+content, the server owns filesystem discovery and text delivery, the HTML file
+owns the page shell, the stylesheet owns presentation and layout, and the
+browser script owns navigation, rendering, and interactions. The browser fetches
+the pinned CDN dependencies and constructs the finished reading surface. There
+is no package manifest, separate build step, or generated output.
 
-This document describes only the canonical implementation in `document.md`,
-`index.html`, `styles.css`, and `script.js`.
+This document describes only that canonical implementation.
 
 ## File responsibilities
 
-Read the implementation as four files with distinct responsibilities.
+Read the implementation as five distinct responsibilities.
 
 ### `styles.css`: visual system and layout
 
@@ -34,8 +33,8 @@ surfaces:
    `&[data-theme="dark"]` override.
 2. Global rules establish box sizing, scrolling, selection, the page
    background, and base typography.
-3. Page-shell components follow roughly the same order as the HTML:
-   progress indicator, top bar, identity, theme control, paper, and document.
+3. Page-shell components follow roughly the same order as the HTML: progress
+   indicator, top bar, controls, paper, document, and navigation rail.
 4. Element selectors style the HTML produced from Markdown, including
    headings, prose, lists, quotations, inline code, and horizontal rules.
 5. Component rules style structures added during rendering: highlighted code
@@ -65,11 +64,22 @@ keeping unfinished surfaces invisible. The JavaScript does not calculate that
 layout; it only changes the readiness attributes and classes that activate the
 CSS.
 
-### `document.md`: document content
+### Markdown sources: document content
 
-`document.md` is the content-editing boundary. Bun's text loader exposes the
-complete file as the default export consumed by `script.js`. Editing this file
-changes the document without changing the viewer runtime.
+`document.md` is the default document. Every `.md` file below `docs/` and
+`pages/` is also readable, including files in nested directories. Their relative
+paths are both filesystem locations and public document identities.
+
+### `server.js`: discovery and text delivery
+
+The Bun server scans `docs/**/*.md` and `pages/**/*.md` and adds `document.md`
+when it exists. `GET /api/documents` returns those relative paths. The browser
+uses them to construct the tree and to validate URL selections.
+
+`GET /api/document?path=...` returns one Markdown source. Before reading from
+disk, the server requires the requested path to appear in a fresh discovery
+result. This allowlist check is the filesystem trust boundary: an arbitrary
+query value cannot escape the content roots or read another project file.
 
 ### `index.html`: page shell
 
@@ -78,11 +88,14 @@ changes the document without changing the viewer runtime.
 The `<body>` initially contains structural elements but no rendered article:
 
 - `.progress` is the fixed reading-progress line.
-- `.topbar` contains the identity, reserved status slot, and theme button.
+- `.topbar` contains the identity, reserved status slot, navigation control, and
+  theme button.
+- `.workspace` aligns the reader with the document-navigation rail.
 - `.reader` groups the paper and footer and owns their alignment and gap.
 - `.page` is the paper surface.
 - `#document` is the empty article that receives rendered HTML.
 - `.footer` describes the local rendering stack.
+- `.document-navigation` hosts the path-first file tree.
 
 The shell gives CSS stable elements to size before asynchronous dependencies
 finish loading. The header may be displayed immediately, but the page, footer,
@@ -91,27 +104,28 @@ status text, and theme control do not become visible until rendering finishes.
 ### `script.js`: ES-module rendering runtime
 
 The final `<script type="module" src="script.js"></script>` loads the runtime.
-`script.js` imports `document.md` with Bun's `type: "text"` import attribute and
-loads Marked, DOMPurify, Shiki, and Beautiful Mermaid concurrently through
-dynamic imports from pinned jsDelivr URLs. The dynamic imports leave remote
-module loading to the browser instead of Bun's frontend bundler. The script owns
-parsing, generated markup, runtime interaction, and the transition to the ready
-state.
+`script.js` loads the document catalog while loading Marked, DOMPurify, Shiki,
+Beautiful Mermaid, and Pierre Trees concurrently from pinned jsDelivr URLs. The
+dynamic imports leave remote module loading to the browser instead of Bun's
+frontend bundler. The script owns URL selection, document loading, parsing,
+generated markup, runtime interaction, and the transition to the ready state.
 
-Bun's frontend development server transforms the Markdown import before serving
-the module to the browser. This import is not expected to run through a plain
-static file server. Rendering waits for the CDN dependencies to load, so an
-internet connection remains part of the runtime requirement.
+Rendering waits for the CDN dependencies and local document API, so both an
+internet connection and `server.js` remain runtime requirements. A plain static
+file server cannot supply the discovered catalog or validated Markdown source.
 
 ## How Bun and the browser construct the document
 
 The rendering sequence is deliberately ordered. Later steps operate on values
 or DOM elements created by earlier steps.
 
-### 1. Capture stable inputs and select a theme
+### 1. Discover documents, select a path, and choose a theme
 
-The module stores references to the shell elements and trims the imported
-Markdown once into `source`.
+The browser receives canonical Markdown paths from `/api/documents` and passes
+them to Pierre Trees. The `doc` query parameter selects one of those paths;
+without it, the runtime selects `document.md`. The selected source is fetched
+from `/api/document` and stored in `source` for rendering. Browser Back and
+Forward load the path represented by the restored URL.
 
 The initial theme comes from `localStorage` when the reader has selected one
 before. Otherwise it comes from `prefers-color-scheme`. Assigning the result to
@@ -211,17 +225,19 @@ failure cannot leave the page permanently blank.
 
 ## State and ownership
 
-The runtime has three small pieces of mutable state:
+The core runtime state includes five values:
 
 | State | Owner | Lifetime | Consequence |
 | --- | --- | --- | --- |
 | `theme` | `script.js` | Current page | Selects Shiki and page colors |
 | Theme preference | `localStorage` | Future visits | Overrides the OS preference |
 | `highlighter` | `script.js` | Current page | Reuses loaded themes and grammars |
+| Selected document path | URL and `script.js` | Current history entry | Selects the tree item and source request |
+| `source` | `script.js` | Until another document loads | Supplies Markdown to the renderer |
 
-The imported Markdown is captured as an immutable string during startup. The
-rendered article is derived from that string and may be replaced when the theme
-changes. No application state is sent to a server.
+The rendered article is derived from the selected source and may be replaced
+when either the path or theme changes. The local server receives document-list
+and document-read requests; the reader exposes no content mutation endpoint.
 
 ## Readiness and layout stability
 
@@ -243,7 +259,9 @@ associated reserved dimensions are what prevent cumulative layout shift.
 
 ### Replace document content
 
-Edit `document.md`. This is the normal way to change the rendered document.
+Edit `document.md` to change the default document. Add nested Markdown below
+`docs/` or `pages/` to add navigable documents. Reload after adding or moving a
+file so the browser receives a fresh catalog.
 
 ### Change the color system
 
@@ -288,8 +306,8 @@ change.
 - Do not reveal the page before all visible enhancements are complete.
 - Do not remove reserved header geometry without rechecking layout shift.
 - Do not recreate the Shiki highlighter for every theme change.
-- Do not treat copied documents as independent modules unless the project
-  intentionally adopts that maintenance model.
+- Do not turn an arbitrary document query into a filesystem read; retain the
+  server-side discovered-path check.
 
 These rules are the pressure behind the current ordering. Bypassing them can
 produce unsafe markup, missing diagrams, redundant network and initialization

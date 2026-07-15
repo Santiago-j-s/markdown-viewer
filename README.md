@@ -2,27 +2,32 @@
 
 A polished local Markdown viewer with no package manifest or local dependencies.
 
-It renders `document.md` using:
+It discovers and renders Markdown from `document.md`, `docs/`, and `pages/`
+using:
 
 - [Marked](https://marked.js.org/) for GitHub-flavored Markdown
 - [Shiki](https://shiki.style/) for syntax highlighting
 - [Beautiful Mermaid](https://agents.craft.do/mermaid) for diagrams
 - [DOMPurify](https://github.com/cure53/DOMPurify) for sanitization
+- [Pierre Trees](https://trees.software/) for document navigation
 
-All libraries are loaded as pinned ES modules from jsDelivr. Bun serves the
-viewer locally and imports the Markdown file as text in memory; there is no
-separate build step or generated output directory.
+All libraries are loaded as pinned ES modules from jsDelivr. A small Bun server
+serves the viewer, discovers Markdown on disk, and returns selected documents as
+text. There is no separate build step or generated output directory.
 
 ## Run it
 
-Start Bun's frontend development server:
+Start the local Bun server:
 
 ```bash
-bun --port 5000 ./index.html
+bun --hot server.js
 ```
 
-Open the local URL printed by Bun. The page reloads when the Markdown or viewer
-files change.
+Open `http://localhost:5000`. Set `PORT` to use another port when needed:
+
+```bash
+PORT=5174 bun --hot server.js
+```
 
 No `package.json` or Bun configuration file is required.
 
@@ -30,8 +35,10 @@ An internet connection is required to load the CDN modules and web fonts.
 
 ## Add your Markdown
 
-Write or paste Markdown in `document.md`. The surrounding `index.html`,
-`styles.css`, and `script.js` can remain unchanged.
+`document.md` is the default document. Add more Markdown anywhere below
+`docs/` or `pages/`; nested directories become expandable navigation branches.
+Reload the page after adding or moving a file so the browser receives the new
+document catalog.
 
 ## Syntax highlighting
 
@@ -69,6 +76,7 @@ Beautiful Mermaid supports flowcharts, state diagrams, sequence diagrams, class 
 - Sanitized generated markup
 - Print-friendly styles
 - Reading progress and estimated read time
+- URL-addressable navigation across nested Markdown trees
 - Zero cumulative layout shift during startup
 
 ## Structure
@@ -79,20 +87,22 @@ The canonical implementation and its documentation are:
 markdown/
 ├── docs/
 │   └── architecture.md  # Maintainer model and runtime ordering
+├── pages/                # Local Markdown collection (ignored by Git)
 ├── document.md           # Markdown document source
 ├── index.html            # Page shell
+├── server.js             # Bun server and Markdown discovery API
 ├── script.js             # Imports, rendering, and interactions
 ├── styles.css            # Visual system, layout, and responsive styles
 └── README.md              # Usage reference
 ```
 
-`document.md` owns the document content. `index.html` owns the page shell.
-`styles.css` owns presentation and layout. `script.js` owns imports, rendering,
-and interactions.
+Markdown files own document content. `server.js` owns filesystem discovery and
+text delivery. `index.html` owns the page shell. `styles.css` owns presentation
+and layout. `script.js` owns navigation, rendering, and interactions.
 
 ## Documentation
 
-See [Architecture](docs/architecture.md) for how `document.md`, `index.html`,
-`styles.css`, and `script.js` divide responsibilities, how Bun and the browser
-construct the document, and which ordering and security invariants maintainers
-should preserve.
+See [Architecture](docs/architecture.md) for how the server, Markdown sources,
+page shell, stylesheet, and browser runtime divide responsibilities, how Bun and
+the browser construct a selected document, and which ordering and security
+invariants maintainers should preserve.
