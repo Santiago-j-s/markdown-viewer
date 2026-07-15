@@ -121,13 +121,18 @@ async function renderDocument() {
           thoroughness: 5,
         });
 
-        const svgWithoutDuplicateFontImport = svg.replace(/@import url\('[^']+'\);\s*/g, "");
-        container.innerHTML = DOMPurify.sanitize(svgWithoutDuplicateFontImport, {
+        // Remove embedded Google Fonts imports until the renderer supports disabling them.
+        // https://github.com/lukilabs/beautiful-mermaid/issues/18
+        const svgWithoutFontImports = svg.replace(/@import url\('[^']+'\);\s*/g, "");
+        container.innerHTML = DOMPurify.sanitize(svgWithoutFontImports, {
           USE_PROFILES: { svg: true, svgFilters: true },
           ADD_TAGS: ["style"],
         });
       } catch (error) {
-        container.innerHTML = `<pre class="diagram-error">${DOMPurify.sanitize(error.message)}</pre>`;
+        const errorState = document.createElement("pre");
+        errorState.className = "diagram-error";
+        errorState.textContent = error.message;
+        container.replaceChildren(errorState);
       }
     }
 
@@ -144,7 +149,10 @@ async function renderDocument() {
     root.dataset.ready = "";
     page.classList.add("ready");
   } catch (error) {
-    output.innerHTML = `<div class="error-state">Could not render this document.\n\n${DOMPurify.sanitize(error.message)}</div>`;
+    const errorState = document.createElement("div");
+    errorState.className = "error-state";
+    errorState.textContent = `Could not render this document.\n\n${error.message}`;
+    output.replaceChildren(errorState);
     root.dataset.ready = "";
     page.classList.add("ready");
     status.textContent = "Render failed";
