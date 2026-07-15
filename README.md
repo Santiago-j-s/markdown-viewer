@@ -77,12 +77,20 @@ Beautiful Mermaid supports flowcharts, state diagrams, sequence diagrams, class 
 
 ## Structure
 
-The project intentionally contains only two authored files:
+The canonical implementation and its documentation are:
 
 ```text
 markdown/
-├── index.html  # Content, styles, and rendering logic
-└── README.md
+├── docs/
+│   └── architecture.md  # Maintainer model and runtime ordering
+├── index.html            # Content, styles, and rendering logic
+└── README.md              # Usage reference
 ```
 
 The application itself remains entirely contained in `index.html`.
+
+## Documentation
+
+See [Architecture](docs/architecture.md) for how `index.html` is structured,
+how the browser constructs the document, and which ordering and security
+invariants maintainers should preserve.

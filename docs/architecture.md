@@ -1,0 +1,270 @@
+# Architecture
+
+## Purpose and scope
+
+`index.html` is the canonical implementation of Markdown Reader. It is both a
+document template and the browser runtime that displays the document. There is
+no build step: the browser loads the file, fetches its pinned CDN dependencies,
+reads the embedded Markdown, and constructs the finished reading surface.
+
+Copies of `index.html` that contain different Markdown are document instances.
+They are not separate implementations and should not be interpreted as modules
+that must evolve independently. This document describes only the canonical
+implementation in `index.html`.
+
+## The four regions of `index.html`
+
+Read the file as four consecutive regions with different responsibilities.
+
+### 1. Document metadata and visual system
+
+The `<head>` contains:
+
+- document metadata and the inline favicon
+- remote font declarations
+- theme color variables
+- all component, responsive, motion, and print styles
+
+The CSS variables in `:root` and `[data-theme="dark"]` are the visual contract
+for the two themes. Component rules consume those variables instead of owning
+unrelated colors. The diagram-specific variables bridge the page theme into
+Beautiful Mermaid's generated SVG.
+
+The CSS also owns the startup visibility contract. It reserves stable geometry
+for the scrollbar, status text, and theme button while keeping unfinished
+surfaces invisible. The JavaScript does not calculate that layout; it only
+changes the readiness attributes and classes that activate the CSS.
+
+### 2. Static page shell
+
+The `<body>` initially contains structural elements but no rendered article:
+
+- `.progress` is the fixed reading-progress line.
+- `.topbar` contains the identity, reserved status slot, and theme button.
+- `.page` is the paper surface.
+- `#document` is the empty article that receives rendered HTML.
+- `.footer` describes the local rendering stack.
+
+The shell gives CSS stable elements to size before asynchronous dependencies
+finish loading. The header may be displayed immediately, but the page, footer,
+status text, and theme control do not become visible until rendering finishes.
+
+### 3. Embedded Markdown source
+
+The inert source block is the document input:
+
+```html
+<script id="markdown" type="text/markdown">
+# Document content
+</script>
+```
+
+`text/markdown` is not an executable script type, so the browser leaves its
+contents untouched. The module script reads the block's `textContent`. This is
+the intended content-editing boundary: replacing this text changes the
+document without changing the viewer runtime.
+
+The closing `</script>` sequence cannot appear literally inside this source
+block, even in a Markdown code fence, because the HTML parser would treat it as
+the end of the element.
+
+### 4. ES-module rendering runtime
+
+The final `<script type="module">` imports Marked, DOMPurify, Shiki, and
+Beautiful Mermaid from pinned jsDelivr URLs. It owns parsing, generated markup,
+runtime interaction, and the transition to the ready state.
+
+Because this is a module script, its dependencies must load before its body can
+run. An internet connection is therefore part of the runtime requirement even
+though the project has no locally installed packages.
+
+## How the browser constructs the document
+
+The rendering sequence is deliberately ordered. Later steps operate on values
+or DOM elements created by earlier steps.
+
+### 1. Capture stable inputs and select a theme
+
+The module stores references to the shell elements and reads the embedded
+Markdown once into `source`.
+
+The initial theme comes from `localStorage` when the reader has selected one
+before. Otherwise it comes from `prefers-color-scheme`. Assigning the result to
+`data-theme` activates the matching CSS variables before the document is
+revealed.
+
+### 2. Create or reuse the Shiki highlighter
+
+`renderDocument()` initializes a singleton Shiki highlighter with the light and
+dark GitHub themes. The `||=` assignment matters: changing the theme reruns the
+document render but does not rebuild Shiki's highlighter and language registry.
+
+Language grammars are loaded on demand for fenced code blocks. If a requested
+language is unknown or fails to load, highlighting falls back to plain text
+rather than failing the whole document.
+
+### 3. Interpret Markdown tokens
+
+A new Marked instance is created for each render. Two Marked extension points
+divide fenced code blocks by what they require:
+
+- `walkTokens` handles ordinary code blocks asynchronously. It asks Shiki to
+  produce highlighted HTML and stores that result on the code token.
+- `renderer.code` turns the highlighted token into the visible code frame. For
+  a `mermaid` token, it instead stores the Mermaid source in a `Map` and emits
+  an empty figure with a unique ID.
+
+Shiki belongs inside token processing because highlighted code is part of the
+HTML Marked produces. Mermaid is deferred because Beautiful Mermaid produces
+an SVG that is inserted into a specific DOM container after that HTML exists.
+
+### 4. Sanitize and insert the generated HTML
+
+`marked.parse(source)` produces one HTML string. DOMPurify sanitizes that string
+before it is assigned to `#document.innerHTML`.
+
+This is the main content trust boundary. Markdown may contain raw HTML, and
+Marked may preserve it, but generated content does not enter the live document
+until DOMPurify has removed unsafe markup and attributes.
+
+### 5. Enhance the inserted DOM
+
+After insertion, the runtime performs operations that require real elements:
+
+- Each table is placed in a `.table-wrap` scrolling container.
+- External links receive a new browsing context and `noopener noreferrer`.
+- Mermaid placeholders are looked up by their generated IDs.
+
+These are DOM mutations, not part of Markdown parsing. Moving them into the
+token renderer would require constructing equivalent wrapper markup there and
+would blur the boundary between source interpretation and page behavior.
+
+### 6. Render and sanitize Mermaid SVGs
+
+The active Shiki theme is converted into diagram colors so code and diagrams
+share one visual palette. Beautiful Mermaid renders each stored source string
+to SVG.
+
+The runtime removes Beautiful Mermaid's duplicate font import because the page
+already loaded that font. It then sanitizes the SVG with DOMPurify's SVG
+profile before inserting it into the placeholder.
+
+SVG sanitization is a second trust boundary. Sanitizing the earlier HTML does
+not cover SVG strings that are created afterward.
+
+A failure in one diagram is contained to that figure and displayed there. It
+does not abort the rest of the document render.
+
+### 7. Register interactions
+
+Once code frames exist, each copy button receives a click handler. The handler
+reads the displayed code and writes it to the browser clipboard. This is a
+browser side effect; it does not send data over the network.
+
+The two page-level interactions are registered separately:
+
+- The theme button mutates the in-memory `theme`, persists the choice in
+  `localStorage`, changes `data-theme`, and reruns `renderDocument()`.
+- The scroll handler reads the current scroll position and updates the progress
+  element's CSS transform. It does not rerender Markdown.
+
+### 8. Commit the ready state
+
+Only after HTML, diagrams, table wrappers, links, and copy handlers are complete
+does the runtime expose the document:
+
+1. Write the estimated read time into the reserved status slot.
+2. Set `data-ready` on the root element to reveal the theme button.
+3. Add `.ready` to `.page` to reveal the paper surface and footer.
+
+This order is the visual commit point. Before it, incomplete content may change
+the hidden page's height without moving a visible surface. After it, the user
+receives the completed document rather than a sequence of loading states.
+
+The error path uses the same readiness transition so a dependency or rendering
+failure cannot leave the page permanently blank.
+
+## State and ownership
+
+The runtime has three small pieces of mutable state:
+
+| State | Owner | Lifetime | Consequence |
+| --- | --- | --- | --- |
+| `theme` | Module script | Current page | Selects Shiki and page colors |
+| Theme preference | `localStorage` | Future visits | Overrides the OS preference |
+| `highlighter` | Module script | Current page | Reuses loaded themes and grammars |
+
+The embedded Markdown is captured as an immutable string during startup. The
+rendered article is derived from that string and may be replaced when the theme
+changes. No application state is sent to a server.
+
+## Readiness and layout stability
+
+Readiness is not a general loading indicator. It is a contract between the
+runtime and CSS about when visible geometry is final.
+
+- `scrollbar-gutter: stable` reserves scrollbar width before document height is
+  known, preventing the centered header from moving horizontally.
+- The status slot and theme button reserve fixed widths before their contents
+  become visible.
+- `.page` remains in normal layout but is invisible while its content is being
+  constructed.
+- The footer and theme button share the same readiness boundary.
+
+Removing only the opacity rules is not equivalent to removing readiness. The
+associated reserved dimensions are what prevent cumulative layout shift.
+
+## Safe customization boundaries
+
+### Replace document content
+
+Edit only the `script[type="text/markdown"]` contents. This is the normal way to
+create a document instance.
+
+### Change the color system
+
+Edit the light and dark custom properties near the start of the stylesheet.
+Keep the diagram variables aligned with the surrounding page variables so SVGs
+continue to belong to the same theme.
+
+### Change typography or page composition
+
+Edit the component CSS and static shell together when their geometry is
+coupled. In particular, preserve reserved dimensions for initially hidden
+header controls.
+
+### Change parsing or rendering behavior
+
+Work inside `renderDocument()` and preserve the sequence:
+
+```text
+highlight tokens
+  → parse Markdown
+  → sanitize HTML
+  → insert HTML
+  → enhance DOM
+  → render and sanitize SVG
+  → register interactions
+  → reveal completed surfaces
+```
+
+### Change dependencies
+
+Update pinned CDN versions deliberately and test the browser-facing API. There
+is no package manager lockfile to protect this runtime from an incompatible URL
+change.
+
+## Invariants to preserve
+
+- Do not insert Marked output before sanitizing it.
+- Do not insert Beautiful Mermaid output before sanitizing it as SVG.
+- Do not render diagrams before their placeholder elements exist.
+- Do not reveal the page before all visible enhancements are complete.
+- Do not remove reserved header geometry without rechecking layout shift.
+- Do not recreate the Shiki highlighter for every theme change.
+- Do not treat copied documents as independent modules unless the project
+  intentionally adopts that maintenance model.
+
+These rules are the pressure behind the current ordering. Bypassing them can
+produce unsafe markup, missing diagrams, redundant network and initialization
+work, or visible startup movement even when the final page looks correct.
