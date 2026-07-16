@@ -130,6 +130,10 @@ body {
   text-align: right;
 }
 
+.topbar > .status {
+  view-transition-name: reading-status;
+}
+
 .icon-button {
   grid-area: theme;
   display: grid;
@@ -217,6 +221,7 @@ body {
 .document {
   width: 100%;
   outline: none;
+  view-transition-name: document-content;
 
   > :first-child {
     margin-block-start: 0;
@@ -231,6 +236,66 @@ body {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-group(document-content),
+::view-transition-group(reading-status) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(.2, .75, .25, 1);
+}
+
+::view-transition-old(document-content) {
+  animation: document-leave 130ms ease-in both;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(document-content) {
+  animation: document-enter 240ms 140ms cubic-bezier(.2, .75, .25, 1) both;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(reading-status) {
+  animation: status-leave 90ms ease-in both;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(reading-status) {
+  animation: status-enter 160ms 95ms ease-out both;
+  mix-blend-mode: normal;
+}
+
+@keyframes document-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes document-enter {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+@keyframes status-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes status-enter {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
   }
 }
 

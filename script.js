@@ -61,6 +61,7 @@ const navigationClose = document.querySelector("#navigation-close");
 const navigationScrim = document.querySelector("#navigation-scrim");
 const treeContainer = document.querySelector("#document-tree");
 const preferredDark = matchMedia("(prefers-color-scheme: dark)").matches;
+const preferredReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let theme = localStorage.getItem("markdown-theme") || (preferredDark ? "dark" : "light");
 let highlighter;
 let source = "";
@@ -230,6 +231,20 @@ function displayDocumentError(message, statusText) {
   page.classList.add("ready");
 }
 
+async function updateDocumentView(update) {
+  const canTransition = selectedDocumentPath
+    && document.startViewTransition
+    && !preferredReducedMotion.matches;
+
+  if (!canTransition) {
+    await update();
+    return;
+  }
+
+  const transition = document.startViewTransition(update);
+  await transition.updateCallbackDone;
+}
+
 function syncTreeSelection(path) {
   const navigationPath = navigationPathByDocumentPath.get(path);
   syncingTreeSelection = true;
@@ -275,15 +290,17 @@ async function navigateToDocument(path, {
   updateDocumentURL(path, historyMode);
 
   if (!availableDocumentPaths.has(path)) {
-    selectedDocumentPath = undefined;
-    document.title = "Document not found · Markdown Reader";
-    syncTreeSelection();
-    displayDocumentError(`Document not found.\n\n${path}`, "Not found");
-    setNavigationOpen(false);
+    await updateDocumentView(() => {
+      selectedDocumentPath = undefined;
+      document.title = "Document not found · Markdown Reader";
+      syncTreeSelection();
+      displayDocumentError(`Document not found.\n\n${path}`, "Not found");
+      setNavigationOpen(false);
+    });
     return;
   }
 
-  status.textContent = "Loading";
+  if (!selectedDocumentPath) status.textContent = "Loading";
 
   try {
     const response = await fetch(`/api/document?path=${encodeURIComponent(path)}`, {
@@ -294,28 +311,36 @@ async function navigateToDocument(path, {
     const markdown = await response.text();
     if (currentRequest !== documentRequest) return;
 
-    source = markdown.trim();
-    selectedDocumentPath = path;
-    document.title = path === defaultDocumentPath
-      ? "Markdown Reader"
-      : `${documentTitle(path)} · Markdown Reader`;
-    syncTreeSelection(path);
-    await renderDocument();
+    await updateDocumentView(async () => {
+      if (currentRequest !== documentRequest) return;
+
+      source = markdown.trim();
+      selectedDocumentPath = path;
+      document.title = path === defaultDocumentPath
+        ? "Markdown Reader"
+        : `${documentTitle(path)} · Markdown Reader`;
+      syncTreeSelection(path);
+      await renderDocument();
+
+      if (currentRequest !== documentRequest) return;
+      const renderedHeading = output.querySelector("h1")?.textContent.trim();
+      if (path !== defaultDocumentPath && renderedHeading) {
+        document.title = `${renderedHeading} · Markdown Reader`;
+      }
+      if (scroll) scrollTo({ top: 0, behavior: "instant" });
+      setNavigationOpen(false);
+    });
 
     if (currentRequest !== documentRequest) return;
-    const renderedHeading = output.querySelector("h1")?.textContent.trim();
-    if (path !== defaultDocumentPath && renderedHeading) {
-      document.title = `${renderedHeading} · Markdown Reader`;
-    }
-    if (scroll) scrollTo({ top: 0, behavior: "instant" });
-    setNavigationOpen(false);
     if (focusDocument) output.focus({ preventScroll: true });
   } catch (error) {
     if (currentRequest !== documentRequest) return;
-    selectedDocumentPath = undefined;
-    syncTreeSelection();
-    displayDocumentError(`Could not load this document.\n\n${error.message}`, "Load failed");
-    setNavigationOpen(false);
+    await updateDocumentView(() => {
+      selectedDocumentPath = undefined;
+      syncTreeSelection();
+      displayDocumentError(`Could not load this document.\n\n${error.message}`, "Load failed");
+      setNavigationOpen(false);
+    });
     console.error(error);
   }
 }

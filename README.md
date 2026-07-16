@@ -2,6 +2,10 @@
 
 A polished local Markdown viewer with no package manifest or local dependencies.
 
+It is designed to be copied into a repository of team documentation. Put the
+documents the team should read in `pages/`, and a teammate can open the same
+reading surface with one Bun command.
+
 It discovers and renders Markdown from `document.md`, `docs/`, and `pages/`
 using:
 
@@ -35,10 +39,11 @@ An internet connection is required to load the CDN modules and web fonts.
 
 ## Add your Markdown
 
-`document.md` is the default document. Add more Markdown anywhere below
-`docs/` or `pages/`; nested directories become expandable navigation branches.
-Reload the page after adding or moving a file so the browser receives the new
-document catalog.
+`document.md` is the default document. Put the documentation being read below
+`pages/`; nested directories become expandable navigation branches. The
+`docs/` directory is reserved for documentation about the reader itself.
+Reload after adding or moving a file so the browser receives the new document
+catalog.
 
 ## Syntax highlighting
 
@@ -87,7 +92,7 @@ The canonical implementation and its documentation are:
 markdown/
 ├── docs/
 │   └── architecture.md  # Maintainer model and runtime ordering
-├── pages/                # Local Markdown collection (ignored by Git)
+├── pages/                # Documents being read
 ├── document.md           # Markdown document source
 ├── index.html            # Page shell
 ├── server.js             # Bun server and Markdown discovery API

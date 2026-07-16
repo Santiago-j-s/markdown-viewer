@@ -12,6 +12,71 @@ is no package manifest, separate build step, or generated output.
 
 This document describes only that canonical implementation.
 
+## Why the reader has this shape
+
+The goal is to make a repository of Markdown documents easy to share with a
+team without first turning that repository into an application project. The
+reader should be portable as a small set of files: copy it into another
+directory, place the documents to be read in `pages/`, and it works without
+adapting the reader to that repository.
+
+A teammate should only need the repository, Bun, and one command:
+
+```bash
+bun --hot server.js
+```
+
+They should not need to install project dependencies, understand a frontend
+toolchain, generate a document index, or rebuild an artifact after editing or
+adding Markdown. The documents remain ordinary files that can be reviewed in
+Git, read without the viewer, and reorganized without changing application
+code.
+
+The implementation choices follow from that portability goal:
+
+- **Bun provides the single entry point.** One small server file can serve the
+  reader, discover the Markdown beside it, and return selected documents. Its
+  paths are relative to `server.js`, so copying the reader and documents to a
+  different directory does not require machine-specific configuration.
+- **Browser libraries come from pinned CDN URLs.** The copied directory does
+  not need a package manifest, lockfile, dependency installation, `node_modules`,
+  or a generated bundle. Exact top-level versions avoid silently adopting a new
+  library release each time the reader starts.
+- **Document discovery happens at runtime.** Adding or moving a Markdown file
+  does not require maintaining a second catalog or running a generation step.
+  The directory tree is the document catalog.
+- **Markdown is delivered through a narrow local API.** The browser receives
+  only files discovered under the supported content roots. This makes portable
+  discovery possible without turning an arbitrary URL path into unrestricted
+  filesystem access.
+
+This shape intentionally trades offline self-containment for copyability and
+low setup. Team members need Bun and an internet connection for the CDN modules
+and web fonts. If offline use, strict content-security policy, supply-chain
+auditing, or reproducible deployment becomes more important than keeping each
+docs repository dependency-free, the project should vendor or package the
+browser dependencies and accept the corresponding install or build workflow.
+
+### Content roots and repository policy
+
+The two discovered directories have different intended roles:
+
+- `docs/` contains documentation about Markdown Reader itself. These pages
+  explain and maintain the reader implementation.
+- `pages/` contains the documentation that a copied reader exists to present.
+  In the eventual private team repository, this directory is expected to be
+  tracked and shared normally.
+
+This public repository ignores `pages/` because real rendered content may be
+private and should not be committed here accidentally. That ignore rule is a
+policy of this repository, not a statement that `pages/` is temporary or
+secondary. A private repository created from the reader should remove the rule
+and commit `pages/`.
+
+The runtime deliberately discovers `pages/` regardless of whether Git tracks
+it. Content-root behavior belongs to the reader; visibility and sharing policy
+belong to the repository containing it.
+
 ## File responsibilities
 
 Read the implementation as five distinct responsibilities.
@@ -139,6 +204,21 @@ represented by the restored URL. Selecting a tree item maps its humanized path
 back to the canonical path, loads the document, closes the mobile drawer when
 present, and moves keyboard focus to the rendered article.
 
+After the initial document is visible, navigation fetches the next Markdown
+before starting a view transition. The current article and reading time remain
+visible during that request instead of briefly changing to a loading state.
+Once the source is available, `updateDocumentView()` replaces the article and
+reading time inside the browser's View Transitions API update callback. This
+keeps network latency outside the animation and gives the browser both the old
+and new rendered states to animate.
+
+The article and top-bar reading time have separate transition names. The root
+snapshot does not animate, so the header, paper, and navigation remain stable
+while the article performs a short fade-through and the reading time changes
+independently. Browsers without `document.startViewTransition`, initial page
+loads, and users who request reduced motion take the same update path without
+animation.
+
 The initial theme comes from `localStorage` when the reader has selected one
 before. Otherwise it comes from `prefers-color-scheme`. Assigning the result to
 `data-theme` activates the matching CSS variables before the document is
@@ -219,6 +299,9 @@ The page-level interactions are registered separately:
 - The navigation toggle, close control, scrim, and Escape key mutate
   `data-navigation` for the narrow-screen drawer. Wide-screen disclosure is a
   CSS hover and focus-within behavior and does not add navigation state.
+- Document selection and browser history navigation fetch the next source,
+  then call `updateDocumentView()` to commit the rendered article and reading
+  time with progressive view-transition enhancement.
 - The scroll handler reads the current scroll position and updates the progress
   element's CSS transform. It does not rerender Markdown.
 
@@ -274,9 +357,10 @@ associated reserved dimensions are what prevent cumulative layout shift.
 
 ### Replace document content
 
-Edit `document.md` to change the default document. Add nested Markdown below
-`docs/` or `pages/` to add navigable documents. Reload after adding or moving a
-file so the browser receives a fresh catalog.
+Edit `document.md` to change the default document. Add the documents the reader
+should present below `pages/`; use `docs/` only for documentation about the
+reader itself. Reload after adding or moving a file so the browser receives a
+fresh catalog.
 
 ### Change the color system
 
@@ -315,12 +399,29 @@ change.
 
 ## Invariants to preserve
 
+- The reader remains portable as a small set of files that can be copied into a
+  different documentation repository without code changes.
+- A teammate with Bun can clone that repository and start the reader with one
+  command, without installing project dependencies or running a build.
+- Markdown remains ordinary repository content; adding or moving a page does
+  not require maintaining a generated catalog.
+- All filesystem behavior remains relative to the copied reader rather than a
+  machine-specific path or external configuration.
+- `pages/` remains the first-class root for documents being presented. Its
+  ignored status in this public repository must not be interpreted as runtime
+  behavior or as a reason to remove its support.
+- `docs/` remains the home of self-referential reader documentation rather than
+  the primary content collection of a copied reader.
 - Do not insert Marked output before sanitizing it.
 - Do not insert Beautiful Mermaid output before sanitizing it as SVG.
 - Do not render diagrams before their placeholder elements exist.
 - Do not reveal the page before all visible enhancements are complete.
 - Do not remove reserved header geometry without rechecking layout shift.
 - Do not recreate the Shiki highlighter for every theme change.
+- Do not start a document view transition before its Markdown request
+  completes; network latency should not hold an old-page snapshot open.
+- Do not animate the root view-transition snapshot; the surrounding reader
+  shell remains stable while article content and reading time change.
 - Do not use humanized tree labels as server paths; map them back to discovered
   canonical paths before loading or updating the URL.
 - Do not turn an arbitrary document query into a filesystem read; retain the
