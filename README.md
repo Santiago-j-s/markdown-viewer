@@ -21,6 +21,9 @@ text. There is no separate build step or generated output directory.
 
 ## Run it
 
+No installation step is needed. The reader has no `package.json`, lockfile, or
+`node_modules`; browser dependencies load directly from pinned CDN URLs.
+
 Start the local Bun server:
 
 ```bash

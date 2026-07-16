@@ -10,7 +10,10 @@ async function documentPaths() {
     paths.push("document.md");
   }
 
-  for await (const path of markdownGlob.scan({ cwd: projectRoot, onlyFiles: true })) {
+  for await (const path of markdownGlob.scan({
+    cwd: projectRoot,
+    onlyFiles: true,
+  })) {
     paths.push(path);
   }
 
@@ -48,3 +51,5 @@ Bun.serve({
     },
   },
 });
+
+console.log(`Listening on http://localhost:${Number(Bun.env.PORT ?? 5000)}`);
