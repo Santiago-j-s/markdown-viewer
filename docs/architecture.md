@@ -67,11 +67,11 @@ The two discovered directories have different intended roles:
   In the eventual private team repository, this directory is expected to be
   tracked and shared normally.
 
-This public repository ignores `pages/` because real rendered content may be
-private and should not be committed here accidentally. That ignore rule is a
-policy of this repository, not a statement that `pages/` is temporary or
-secondary. A private repository created from the reader should remove the rule
-and commit `pages/`.
+This public repository tracks an empty `pages/` placeholder but ignores its
+contents because real rendered content may be private and should not be
+committed here accidentally. That ignore rule is a policy of this repository,
+not a statement that `pages/` is temporary or secondary. A private repository
+created from the reader should remove `pages/.gitignore` and commit the content.
 
 The runtime deliberately discovers `pages/` regardless of whether Git tracks
 it. Content-root behavior belongs to the reader; visibility and sharing policy
@@ -196,6 +196,28 @@ humanized paths for Pierre Trees, such as `Home` for `document.md` and
 directions. Tree labels therefore remain readable without changing the path
 used by the server or URL. If two canonical paths humanize to the same tree
 path, the runtime adds a numeric suffix to keep the display paths unique.
+
+A first-level `pages/<vertical>/README.md` is an index for that vertical. The
+runtime maps it to the `Pages/<Vertical>/` folder path, so selecting the folder
+opens the index while the tree still expands and collapses its descendants. It
+does not add a separate `README` item. Folders without a mapped index only
+change expansion; the runtime restores the current document selection after
+that folder event. Keeping empty-directory flattening disabled preserves each
+vertical heading even when it currently contains only one documentation
+category.
+
+The tree starts with every folder expanded. The navigation is a browseable
+index rather than a progressive-disclosure file explorer, so showing the whole
+catalog avoids repeated clicks when moving between documents. Folders can
+still be collapsed when a reader wants a smaller local view.
+
+Pierre Trees virtualizes rows at a fixed height. The runtime gives each row
+enough height for two lines and overrides the component's middle-truncation
+markup so longer document labels wrap within that space. First-level vertical
+folders use stronger type, spacing, and dividers than their category folders,
+which keeps the vertical/category distinction visible without changing the
+canonical filesystem hierarchy. Indentation carries hierarchy without guide
+lines, and selected documents use type weight rather than a left-edge marker.
 
 The `doc` query parameter selects one canonical path; without it, the runtime
 selects `document.md`. The selected source is fetched from `/api/document` and

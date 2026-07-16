@@ -45,6 +45,10 @@ An internet connection is required to load the CDN modules and web fonts.
 Reload after adding or moving a file so the browser receives the new document
 catalog.
 
+Each first-level directory below `pages/` is a documentation vertical. Give it
+a `README.md` to make the vertical heading open an overview page; the reader
+uses that heading instead of displaying a separate `README` row.
+
 ## Syntax highlighting
 
 Add a language to a fenced code block and Shiki will load its grammar on demand:

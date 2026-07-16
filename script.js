@@ -32,7 +32,18 @@ function humanizePathSegment(segment) {
   }).join(" ");
 }
 
-const navigationPaths = documentPaths.map((path) => {
+const navigationPathSet = new Set();
+
+for (const path of documentPaths) {
+  const verticalIndex = path.match(/^pages\/([^/]+)\/README\.md$/i);
+  if (verticalIndex) {
+    const navigationPath = `Pages/${humanizePathSegment(verticalIndex[1])}/`;
+    navigationPathByDocumentPath.set(path, navigationPath);
+    documentPathByNavigationPath.set(navigationPath, path);
+    navigationPathSet.add(navigationPath);
+    continue;
+  }
+
   const segments = path === defaultDocumentPath
     ? ["Home"]
     : path.split("/").map(humanizePathSegment);
@@ -47,8 +58,10 @@ const navigationPaths = documentPaths.map((path) => {
 
   navigationPathByDocumentPath.set(path, navigationPath);
   documentPathByNavigationPath.set(navigationPath, path);
-  return navigationPath;
-});
+  navigationPathSet.add(navigationPath);
+}
+
+const navigationPaths = [...navigationPathSet];
 
 const root = document.documentElement;
 const page = document.querySelector(".page");
@@ -359,11 +372,58 @@ async function navigateToDocument(path, {
 const fileTree = new FileTree({
   paths: navigationPaths,
   density: "compact",
+  flattenEmptyDirectories: false,
   icons: { set: "none" },
-  initialExpansion: 1,
+  initialExpansion: "open",
+  itemHeight: 42,
   unsafeCSS: `
     [data-item-section="icon"] {
       display: none;
+    }
+
+    [data-type="item"] {
+      align-items: center;
+    }
+
+    [data-item-section="spacing"] {
+      align-self: stretch;
+      height: auto;
+    }
+
+    [data-item-section="spacing-item"] {
+      border-inline-start: 0;
+    }
+
+    [data-item-section="content"] {
+      height: auto;
+      min-width: 0;
+      padding-block: 3px;
+      overflow: visible;
+      line-height: 1.35;
+      white-space: normal;
+    }
+
+    :is(
+      [data-truncate-group-container],
+      [data-truncate-segment-priority],
+      [data-truncate-container],
+      [data-truncate-grid],
+      [data-truncate-grid] > div
+    ) {
+      display: contents;
+    }
+
+    :is(
+      [data-truncate-content="overflow"],
+      [data-truncate-marker-cell],
+      [data-truncate-fill]
+    ) {
+      display: none !important;
+    }
+
+    [data-truncate-content="visible"] {
+      display: inline;
+      white-space: normal;
     }
 
     [data-item-type="folder"] > [data-item-section="content"] {
@@ -374,9 +434,21 @@ const fileTree = new FileTree({
       text-transform: uppercase;
     }
 
+    [data-item-parent-path="Pages/"][data-item-type="folder"] {
+      min-height: 34px;
+      padding-block-start: 7px;
+      border-block-start: 1px solid var(--trees-border-color);
+    }
+
+    [data-item-parent-path="Pages/"][data-item-type="folder"] > [data-item-section="content"] {
+      color: var(--trees-fg);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .12em;
+    }
+
     [data-type="item"][data-item-selected="true"] {
       background: transparent;
-      box-shadow: inset 1px 0 var(--trees-accent);
       font-weight: 600;
     }
   `,
@@ -389,6 +461,7 @@ const fileTree = new FileTree({
     });
     const path = documentPathByNavigationPath.get(navigationPath);
     if (path) void navigateToDocument(path, { focusDocument: true });
+    else syncTreeSelection(selectedDocumentPath);
   },
 });
 
