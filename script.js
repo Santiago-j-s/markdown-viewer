@@ -69,6 +69,7 @@ let selectedDocumentPath;
 let documentRequest = 0;
 let renderVersion = 0;
 let syncingTreeSelection = false;
+let activeViewTransition;
 
 root.dataset.theme = theme;
 
@@ -241,7 +242,17 @@ async function updateDocumentView(update) {
     return;
   }
 
+  delete root.dataset.documentTransition;
+  if (scrollY > 1) root.dataset.documentTransition = "viewport";
+
   const transition = document.startViewTransition(update);
+  activeViewTransition = transition;
+  const clearTransitionMode = () => {
+    if (activeViewTransition !== transition) return;
+    activeViewTransition = undefined;
+    delete root.dataset.documentTransition;
+  };
+  transition.finished.then(clearTransitionMode, clearTransitionMode);
   await transition.updateCallbackDone;
 }
 

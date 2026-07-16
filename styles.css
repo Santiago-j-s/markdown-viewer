@@ -245,6 +245,27 @@ body {
   mix-blend-mode: normal;
 }
 
+:root[data-document-transition="viewport"] {
+  :is(.document, .topbar > .status) {
+    view-transition-name: none;
+  }
+
+  &::view-transition-group(root) {
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(.2, .75, .25, 1);
+  }
+
+  &::view-transition-old(root) {
+    animation: viewport-leave 130ms ease-in both;
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-new(root) {
+    animation: viewport-enter 240ms 140ms cubic-bezier(.2, .75, .25, 1) both;
+    mix-blend-mode: normal;
+  }
+}
+
 ::view-transition-group(document-content),
 ::view-transition-group(reading-status) {
   animation-duration: 380ms;
@@ -296,6 +317,18 @@ body {
   from {
     opacity: 0;
     transform: translateY(2px);
+  }
+}
+
+@keyframes viewport-leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes viewport-enter {
+  from {
+    opacity: 0;
   }
 }
 
