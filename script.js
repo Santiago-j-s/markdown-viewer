@@ -5,22 +5,18 @@ const [
   { default: DOMPurify },
   { bundledLanguages, getSingletonHighlighter },
   { fromShikiTheme, renderMermaidSVG },
-  { FileTree },
   documentPaths,
 ] = await Promise.all([
   import("https://cdn.jsdelivr.net/npm/marked@16.1.1/+esm"),
   import("https://cdn.jsdelivr.net/npm/dompurify@3.2.6/+esm"),
   import("https://cdn.jsdelivr.net/npm/shiki@3.19.0/+esm"),
   import("https://cdn.jsdelivr.net/npm/beautiful-mermaid@1.1.3/+esm"),
-  import("https://cdn.jsdelivr.net/npm/@pierre/trees@1.0.0-beta.5/+esm"),
   fetch("/api/documents", { cache: "no-store" }).then(async (response) => {
     if (!response.ok) throw new Error(`Could not list documents (${response.status})`);
     return response.json();
   }),
 ]);
 const availableDocumentPaths = new Set(documentPaths);
-const navigationPathByDocumentPath = new Map();
-const documentPathByNavigationPath = new Map();
 const minorTitleWords = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"]);
 
 function humanizePathSegment(segment) {
@@ -32,36 +28,36 @@ function humanizePathSegment(segment) {
   }).join(" ");
 }
 
-const navigationPathSet = new Set();
+const documentIndex = new Map();
 
 for (const path of documentPaths) {
   const verticalIndex = path.match(/^pages\/([^/]+)\/README\.md$/i);
-  if (verticalIndex) {
-    const navigationPath = `Pages/${humanizePathSegment(verticalIndex[1])}/`;
-    navigationPathByDocumentPath.set(path, navigationPath);
-    documentPathByNavigationPath.set(navigationPath, path);
-    navigationPathSet.add(navigationPath);
-    continue;
-  }
-
   const segments = path === defaultDocumentPath
-    ? ["Home"]
-    : path.split("/").map(humanizePathSegment);
-  const baseNavigationPath = segments.join("/");
-  let navigationPath = baseNavigationPath;
-  let duplicateNumber = 2;
+    ? [{ key: path, label: "Home" }]
+    : verticalIndex
+      ? [
+          { key: "pages", label: "Pages" },
+          { key: verticalIndex[1], label: humanizePathSegment(verticalIndex[1]) },
+        ]
+      : path.split("/").map((segment) => ({
+          key: segment,
+          label: humanizePathSegment(segment),
+        }));
 
-  while (documentPathByNavigationPath.has(navigationPath)) {
-    navigationPath = `${baseNavigationPath} (${duplicateNumber})`;
-    duplicateNumber += 1;
+  let children = documentIndex;
+  let node;
+  for (const [segmentIndex, segment] of segments.entries()) {
+    node = children.get(segment.key);
+    if (!node) {
+      node = { label: segment.label, children: new Map() };
+      children.set(segment.key, node);
+    }
+    if (segmentIndex === 1 && segments[0].key === "pages") node.isVertical = true;
+    children = node.children;
   }
-
-  navigationPathByDocumentPath.set(path, navigationPath);
-  documentPathByNavigationPath.set(navigationPath, path);
-  navigationPathSet.add(navigationPath);
+  if (verticalIndex) node.overviewPath = path;
+  else node.path = path;
 }
-
-const navigationPaths = [...navigationPathSet];
 
 const root = document.documentElement;
 const page = document.querySelector(".page");
@@ -72,7 +68,7 @@ const themeToggle = document.querySelector("#theme-toggle");
 const navigationToggle = document.querySelector("#navigation-toggle");
 const navigationClose = document.querySelector("#navigation-close");
 const navigationScrim = document.querySelector("#navigation-scrim");
-const treeContainer = document.querySelector("#document-tree");
+const documentIndexContainer = document.querySelector("#document-index");
 const preferredDark = matchMedia("(prefers-color-scheme: dark)").matches;
 const preferredReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let theme = localStorage.getItem("markdown-theme") || (preferredDark ? "dark" : "light");
@@ -81,8 +77,8 @@ let source = "";
 let selectedDocumentPath;
 let documentRequest = 0;
 let renderVersion = 0;
-let syncingTreeSelection = false;
 let activeViewTransition;
+const documentLinkByPath = new Map();
 
 root.dataset.theme = theme;
 
@@ -269,20 +265,14 @@ async function updateDocumentView(update) {
   await transition.updateCallbackDone;
 }
 
-function syncTreeSelection(path) {
-  const navigationPath = navigationPathByDocumentPath.get(path);
-  syncingTreeSelection = true;
+function syncDocumentIndex(path) {
+  documentIndexContainer.querySelector('[aria-current="page"]')?.removeAttribute("aria-current");
+  const currentLink = documentLinkByPath.get(path);
+  currentLink?.setAttribute("aria-current", "page");
 
-  try {
-    for (const selectedPath of fileTree.getSelectedPaths()) {
-      if (selectedPath !== navigationPath) fileTree.getItem(selectedPath)?.deselect();
-    }
-
-    if (navigationPath && !fileTree.getSelectedPaths().includes(navigationPath)) {
-      fileTree.getItem(navigationPath)?.select();
-    }
-  } finally {
-    syncingTreeSelection = false;
+  const currentVertical = currentLink?.closest(".document-vertical");
+  for (const vertical of documentIndexContainer.querySelectorAll(".document-vertical")) {
+    setVerticalExpanded(vertical, vertical === currentVertical);
   }
 }
 
@@ -317,7 +307,7 @@ async function navigateToDocument(path, {
     await updateDocumentView(() => {
       selectedDocumentPath = undefined;
       document.title = "Document not found · Markdown Reader";
-      syncTreeSelection();
+      syncDocumentIndex();
       displayDocumentError(`Document not found.\n\n${path}`, "Not found");
       setNavigationOpen(false);
     });
@@ -343,7 +333,7 @@ async function navigateToDocument(path, {
       document.title = path === defaultDocumentPath
         ? "Markdown Reader"
         : `${documentTitle(path)} · Markdown Reader`;
-      syncTreeSelection(path);
+      syncDocumentIndex(path);
       await renderDocument();
 
       if (currentRequest !== documentRequest) return;
@@ -361,7 +351,7 @@ async function navigateToDocument(path, {
     if (currentRequest !== documentRequest) return;
     await updateDocumentView(() => {
       selectedDocumentPath = undefined;
-      syncTreeSelection();
+      syncDocumentIndex();
       displayDocumentError(`Could not load this document.\n\n${error.message}`, "Load failed");
       setNavigationOpen(false);
     });
@@ -369,103 +359,97 @@ async function navigateToDocument(path, {
   }
 }
 
-const fileTree = new FileTree({
-  paths: navigationPaths,
-  density: "compact",
-  flattenEmptyDirectories: false,
-  icons: { set: "none" },
-  initialExpansion: "open",
-  itemHeight: 42,
-  unsafeCSS: `
-    [data-item-section="icon"] {
-      display: none;
-    }
+function setVerticalExpanded(vertical, expanded) {
+  const toggle = vertical.querySelector(":scope > .document-vertical-heading");
+  const list = vertical.querySelector(":scope > .document-list");
+  toggle.ariaExpanded = String(expanded);
+  list.hidden = !expanded;
+}
 
-    [data-type="item"] {
-      align-items: center;
-    }
+let verticalId = 0;
 
-    [data-item-section="spacing"] {
-      align-self: stretch;
-      height: auto;
-    }
+function renderDocumentList(nodes, depth = 0) {
+  const list = document.createElement("ul");
+  list.className = "document-list";
 
-    [data-item-section="spacing-item"] {
-      border-inline-start: 0;
-    }
+  for (const node of nodes.values()) {
+    const item = document.createElement("li");
+    const hasChildren = node.children.size > 0;
+    item.className = node.isVertical
+      ? "document-group-item document-vertical"
+      : hasChildren ? "document-group-item" : "document-item";
 
-    [data-item-section="content"] {
-      height: auto;
-      min-width: 0;
-      padding-block: 3px;
-      overflow: visible;
-      line-height: 1.35;
-      white-space: normal;
-    }
+    if (node.isVertical) {
+      const heading = document.createElement("button");
+      heading.className = "document-vertical-heading";
+      heading.type = "button";
+      heading.dataset.verticalLabel = node.label;
 
-    :is(
-      [data-truncate-group-container],
-      [data-truncate-segment-priority],
-      [data-truncate-container],
-      [data-truncate-grid],
-      [data-truncate-grid] > div
-    ) {
-      display: contents;
-    }
+      const listId = `document-vertical-${++verticalId}`;
+      heading.setAttribute("aria-controls", listId);
+      heading.innerHTML = '<span class="document-vertical-title"></span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg>';
+      heading.querySelector(".document-vertical-title").textContent = node.label;
 
-    :is(
-      [data-truncate-content="overflow"],
-      [data-truncate-marker-cell],
-      [data-truncate-fill]
-    ) {
-      display: none !important;
-    }
+      const childList = renderDocumentList(node.children, depth + 1);
+      childList.id = listId;
 
-    [data-truncate-content="visible"] {
-      display: inline;
-      white-space: normal;
-    }
+      if (node.overviewPath) {
+        const overviewItem = document.createElement("li");
+        const overviewLink = document.createElement("a");
+        const url = new URL(location.href);
+        url.searchParams.set("doc", node.overviewPath);
+        overviewItem.className = "document-item";
+        overviewLink.className = "document-link";
+        overviewLink.textContent = "Overview";
+        overviewLink.href = url;
+        overviewLink.dataset.documentPath = node.overviewPath;
+        documentLinkByPath.set(node.overviewPath, overviewLink);
+        overviewItem.append(overviewLink);
+        childList.prepend(overviewItem);
+      }
 
-    [data-item-type="folder"] > [data-item-section="content"] {
-      color: var(--trees-fg-muted);
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-    }
+      item.append(heading, childList);
+      setVerticalExpanded(item, false);
+    } else {
+      const label = node.path ? document.createElement("a") : document.createElement("span");
+      label.className = hasChildren ? "document-group" : "document-link";
+      label.textContent = node.label;
 
-    [data-item-parent-path="Pages/"][data-item-type="folder"] {
-      min-height: 34px;
-      padding-block-start: 7px;
-      border-block-start: 1px solid var(--trees-border-color);
-    }
+      if (node.path) {
+        const url = new URL(location.href);
+        if (node.path === defaultDocumentPath) url.searchParams.delete("doc");
+        else url.searchParams.set("doc", node.path);
+        label.href = url;
+        label.dataset.documentPath = node.path;
+        label.classList.add("document-link");
+        documentLinkByPath.set(node.path, label);
+      }
 
-    [data-item-parent-path="Pages/"][data-item-type="folder"] > [data-item-section="content"] {
-      color: var(--trees-fg);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: .12em;
+      item.append(label);
+      if (hasChildren) item.append(renderDocumentList(node.children, depth + 1));
     }
+    list.append(item);
+  }
 
-    [data-type="item"][data-item-selected="true"] {
-      background: transparent;
-      font-weight: 600;
-    }
-  `,
-  onSelectionChange(paths) {
-    if (syncingTreeSelection) return;
+  if (depth > 0) list.classList.add("document-list-nested");
+  return list;
+}
 
-    const navigationPath = [...paths].reverse().find((candidate) => {
-      const path = documentPathByNavigationPath.get(candidate);
-      return path && path !== selectedDocumentPath;
-    });
-    const path = documentPathByNavigationPath.get(navigationPath);
-    if (path) void navigateToDocument(path, { focusDocument: true });
-    else syncTreeSelection(selectedDocumentPath);
-  },
+documentIndexContainer.append(renderDocumentList(documentIndex));
+documentIndexContainer.addEventListener("click", (event) => {
+  const toggle = event.target.closest(".document-vertical-heading");
+  if (toggle) {
+    const vertical = toggle.closest(".document-vertical");
+    setVerticalExpanded(vertical, toggle.ariaExpanded !== "true");
+    return;
+  }
+
+  const link = event.target.closest("a[data-document-path]");
+  if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+  event.preventDefault();
+  void navigateToDocument(link.dataset.documentPath, { focusDocument: true });
 });
-
-fileTree.render({ containerWrapper: treeContainer });
 
 themeToggle.addEventListener("click", async () => {
   theme = theme === "dark" ? "light" : "dark";
