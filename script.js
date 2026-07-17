@@ -276,12 +276,23 @@ function syncDocumentIndex(path) {
   }
 }
 
+function documentURL(path) {
+  if (path === defaultDocumentPath) return "/";
+  return `/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+function documentPathFromLocation() {
+  if (location.pathname === "/") return defaultDocumentPath;
+  return location.pathname.slice(1).split("/").map(decodeURIComponent).join("/");
+}
+
 function updateDocumentURL(path, mode) {
   if (mode === "none") return;
 
   const url = new URL(location.href);
-  if (path === defaultDocumentPath) url.searchParams.delete("doc");
-  else url.searchParams.set("doc", path);
+  url.pathname = documentURL(path);
+  url.search = "";
+  url.hash = "";
   history[mode === "replace" ? "replaceState" : "pushState"]({}, "", url);
 }
 
@@ -396,12 +407,10 @@ function renderDocumentList(nodes, depth = 0) {
       if (node.overviewPath) {
         const overviewItem = document.createElement("li");
         const overviewLink = document.createElement("a");
-        const url = new URL(location.href);
-        url.searchParams.set("doc", node.overviewPath);
         overviewItem.className = "document-item";
         overviewLink.className = "document-link";
         overviewLink.textContent = "Overview";
-        overviewLink.href = url;
+        overviewLink.href = documentURL(node.overviewPath);
         overviewLink.dataset.documentPath = node.overviewPath;
         documentLinkByPath.set(node.overviewPath, overviewLink);
         overviewItem.append(overviewLink);
@@ -416,10 +425,7 @@ function renderDocumentList(nodes, depth = 0) {
       label.textContent = node.label;
 
       if (node.path) {
-        const url = new URL(location.href);
-        if (node.path === defaultDocumentPath) url.searchParams.delete("doc");
-        else url.searchParams.set("doc", node.path);
-        label.href = url;
+        label.href = documentURL(node.path);
         label.dataset.documentPath = node.path;
         label.classList.add("document-link");
         documentLinkByPath.set(node.path, label);
@@ -472,8 +478,7 @@ addEventListener("keydown", (event) => {
 });
 
 addEventListener("popstate", () => {
-  const path = new URL(location.href).searchParams.get("doc") || defaultDocumentPath;
-  void navigateToDocument(path, { historyMode: "none" });
+  void navigateToDocument(documentPathFromLocation(), { historyMode: "none" });
 });
 
 addEventListener("scroll", () => {
@@ -482,5 +487,5 @@ addEventListener("scroll", () => {
   progress.style.transform = `scaleX(${Math.min(1, Math.max(0, ratio))})`;
 }, { passive: true });
 
-const initialDocumentPath = new URL(location.href).searchParams.get("doc") || defaultDocumentPath;
+const initialDocumentPath = documentPathFromLocation();
 await navigateToDocument(initialDocumentPath, { historyMode: "none", scroll: false });

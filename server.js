@@ -25,6 +25,8 @@ Bun.serve({
   development: true,
   routes: {
     "/": index,
+    "/docs/*": index,
+    "/pages/*": index,
     "/api/documents": {
       async GET() {
         return Response.json(await documentPaths(), {
