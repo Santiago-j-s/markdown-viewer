@@ -125,8 +125,8 @@ The CSS also owns structural alignment and the startup visibility contract.
 Parent grid containers place the header controls, centered paper surface, and
 footer; their children do not position themselves with compensating margins.
 On wide screens, document navigation is a fixed right-edge rail that reserves
-no reader width and reveals its tree on hover or keyboard focus. At narrower
-widths, the top-bar control opens the same tree as a drawer with a scrim. The
+no reader width and reveals its index on hover or keyboard focus. At narrower
+widths, the top-bar control opens the same index as a drawer with a scrim. The
 layout reserves stable geometry for the scrollbar and theme button while
 keeping unfinished surfaces invisible. The JavaScript does not calculate that
 layout; it only changes the readiness attributes and classes that activate the
@@ -142,12 +142,19 @@ paths are both filesystem locations and public document identities.
 
 The Bun server scans `docs/**/*.md` and `pages/**/*.md` and adds `document.md`
 when it exists. `GET /api/documents` returns those relative paths. The browser
-uses them to construct the tree and to validate URL selections.
+uses them to construct the navigation index and to validate pathname selections.
+
+The reader shell is served at `/`, `/docs/*`, and `/pages/*`. Root selects
+`document.md`; paths below `/docs/` and `/pages/` mirror canonical source paths.
+The wildcard shell routes do not read Markdown directly. They let a direct
+document URL boot the browser runtime, which then checks the pathname against
+the discovered catalog and requests the source through the API.
 
 `GET /api/document?path=...` returns one Markdown source. Before reading from
 disk, the server requires the requested path to appear in a fresh discovery
-result. This allowlist check is the filesystem trust boundary: an arbitrary
-query value cannot escape the content roots or read another project file.
+result. This allowlist check is the filesystem trust boundary: neither an
+arbitrary shell pathname nor an arbitrary API query can escape the content
+roots or read another project file.
 
 ### `index.html`: page shell
 
@@ -164,7 +171,7 @@ The `<body>` initially contains structural elements but no rendered article:
 - `#document` is the empty article that receives rendered HTML.
 - `.footer` describes the local rendering stack.
 - `.document-navigation` contains the right-edge browse affordance, drawer
-  controls, and file tree.
+  controls, and native document index.
 
 The shell gives CSS stable elements to size before asynchronous dependencies
 finish loading. The header may be displayed immediately, but the page, footer,
@@ -172,12 +179,15 @@ status text, and theme control do not become visible until rendering finishes.
 
 ### `script.js`: ES-module rendering runtime
 
-The final `<script type="module" src="script.js"></script>` loads the runtime.
+The final `<script type="module" src="/script.js"></script>` loads the runtime.
+The root-absolute script and stylesheet URLs remain valid when the shell is
+loaded at a nested document path.
+
 `script.js` loads the document catalog while loading Marked, DOMPurify, Shiki,
-Beautiful Mermaid, and Pierre Trees concurrently from pinned jsDelivr URLs. The
-dynamic imports leave remote module loading to the browser instead of Bun's
-frontend bundler. The script owns URL selection, document loading, parsing,
-generated markup, runtime interaction, and the transition to the ready state.
+and Beautiful Mermaid concurrently from pinned jsDelivr URLs. The dynamic
+imports leave remote module loading to the browser instead of Bun's frontend
+bundler. The script owns URL selection, document loading, parsing, generated
+markup, runtime interaction, and the transition to the ready state.
 
 Rendering waits for the CDN dependencies and local document API, so both an
 internet connection and `server.js` remain runtime requirements. A plain static
@@ -190,41 +200,39 @@ or DOM elements created by earlier steps.
 
 ### 1. Discover documents, select a path, and choose a theme
 
-The browser receives canonical Markdown paths from `/api/documents`. It derives
-humanized paths for Pierre Trees, such as `Home` for `document.md` and
-`Docs/Architecture` for `docs/architecture.md`, while retaining maps in both
-directions. Tree labels therefore remain readable without changing the path
-used by the server or URL. If two canonical paths humanize to the same tree
-path, the runtime adds a numeric suffix to keep the display paths unique.
+The browser receives canonical Markdown paths from `/api/documents` and inserts
+their segments into a nested `Map`. Document nodes retain their canonical source
+paths while displaying humanized labels, such as `Home` for `document.md` and
+`Architecture` for `docs/architecture.md`. Labels therefore remain readable
+without becoming server paths or document identities.
 
 A first-level `pages/<vertical>/README.md` is an index for that vertical. The
-runtime maps it to the `Pages/<Vertical>/` folder path, so selecting the folder
-opens the index while the tree still expands and collapses its descendants. It
-does not add a separate `README` item. Folders without a mapped index only
-change expansion; the runtime restores the current document selection after
-that folder event. Keeping empty-directory flattening disabled preserves each
-vertical heading even when it currently contains only one documentation
-category.
+runtime renders it as the first `Overview` link beneath a collapsible vertical
+heading rather than exposing `README` as a label. The heading is a native button
+that changes only descendant visibility. Category directories are native text
+labels, and documents are native links. The current document's vertical expands
+automatically while other verticals remain collapsed.
 
-The tree starts with every folder expanded. The navigation is a browseable
-index rather than a progressive-disclosure file explorer, so showing the whole
-catalog avoids repeated clicks when moving between documents. Folders can
-still be collapsed when a reader wants a smaller local view.
+The index uses ordinary lists, links, buttons, and `aria-current`. Indentation
+carries hierarchy without guide lines. Vertical headings use stronger type,
+non-clickable directory labels use lower-emphasis type, and the selected
+document uses foreground color and weight rather than a background or left-edge
+marker. Rows use explicit typography so browser text inflation cannot silently
+change their intended dimensions.
 
-Pierre Trees virtualizes rows at a fixed height. The runtime gives each row
-enough height for two lines and overrides the component's middle-truncation
-markup so longer document labels wrap within that space. First-level vertical
-folders use stronger type, spacing, and dividers than their category folders,
-which keeps the vertical/category distinction visible without changing the
-canonical filesystem hierarchy. Indentation carries hierarchy without guide
-lines, and selected documents use type weight rather than a left-edge marker.
+`location.pathname` selects the canonical path; `/` selects `document.md`.
+`documentURL()` encodes source-path segments for links, and
+`documentPathFromLocation()` recovers the source path from the browser URL. The
+selected source is fetched from `/api/document` and stored in `source` for
+rendering. Browser Back and Forward load the canonical path represented by the
+restored URL. Selecting an index link pushes that path, loads the document,
+closes the mobile drawer when present, and moves keyboard focus to the rendered
+article.
 
-The `doc` query parameter selects one canonical path; without it, the runtime
-selects `document.md`. The selected source is fetched from `/api/document` and
-stored in `source` for rendering. Browser Back and Forward load the path
-represented by the restored URL. Selecting a tree item maps its humanized path
-back to the canonical path, loads the document, closes the mobile drawer when
-present, and moves keyboard focus to the rendered article.
+Path identity also preserves Markdown's relative-link semantics. A link such as
+`provisional/understanding-backlog.md` in `pages/hubspot/README.md` resolves to
+`/pages/hubspot/provisional/understanding-backlog.md`. Bun serves the shell at
+that path, and the runtime selects the corresponding discovered source.
 
 After the initial document is visible, navigation fetches the next Markdown
 before starting a view transition. The current article and reading time remain
@@ -352,7 +360,7 @@ The core runtime state includes five values:
 | `theme` | `script.js` | Current page | Selects Shiki and page colors |
 | Theme preference | `localStorage` | Future visits | Overrides the OS preference |
 | `highlighter` | `script.js` | Current page | Reuses loaded themes and grammars |
-| Selected document path | URL and `script.js` | Current history entry | Selects the tree item and source request |
+| Selected document path | URL pathname and `script.js` | Current history entry | Selects the index link and source request |
 | `source` | `script.js` | Until another document loads | Supplies Markdown to the renderer |
 
 The rendered article is derived from the selected source and may be replaced
@@ -444,10 +452,12 @@ change.
   completes; network latency should not hold an old-page snapshot open.
 - Do not animate the root view-transition snapshot; the surrounding reader
   shell remains stable while article content and reading time change.
-- Do not use humanized tree labels as server paths; map them back to discovered
-  canonical paths before loading or updating the URL.
-- Do not turn an arbitrary document query into a filesystem read; retain the
-  server-side discovered-path check.
+- Do not use humanized index labels as server paths; retain canonical discovered
+  paths on link elements and in browser history.
+- Keep browser document paths aligned with repository-relative source paths so
+  direct loads and relative Markdown links preserve the same identity.
+- Do not turn an arbitrary shell pathname or document API query into a
+  filesystem read; retain the server-side discovered-path check.
 
 These rules are the pressure behind the current ordering. Bypassing them can
 produce unsafe markup, missing diagrams, redundant network and initialization

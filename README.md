@@ -13,11 +13,11 @@ using:
 - [Shiki](https://shiki.style/) for syntax highlighting
 - [Beautiful Mermaid](https://agents.craft.do/mermaid) for diagrams
 - [DOMPurify](https://github.com/cure53/DOMPurify) for sanitization
-- [Pierre Trees](https://trees.software/) for document navigation
 
 All libraries are loaded as pinned ES modules from jsDelivr. A small Bun server
-serves the viewer, discovers Markdown on disk, and returns selected documents as
-text. There is no separate build step or generated output directory.
+serves the viewer at each document path, discovers Markdown on disk, and returns
+selected documents as text. There is no separate build step or generated output
+directory.
 
 ## Run it
 
@@ -49,8 +49,30 @@ Reload after adding or moving a file so the browser receives the new document
 catalog.
 
 Each first-level directory below `pages/` is a documentation vertical. Give it
-a `README.md` to make the vertical heading open an overview page; the reader
-uses that heading instead of displaying a separate `README` row.
+a `README.md` to add an `Overview` link at the start of that vertical. Vertical
+headings collapse or expand their descendants; directory labels below them are
+non-clickable section labels.
+
+## Document URLs and links
+
+A document's repository-relative path is also its browser path:
+
+```text
+docs/architecture.md                  → /docs/architecture.md
+pages/example/README.md               → /pages/example/README.md
+pages/example/guides/getting-started.md
+                                      → /pages/example/guides/getting-started.md
+document.md                            → /
+```
+
+The Bun server returns the reader shell for paths below `/docs/` and `/pages/`.
+The browser derives the selected document from `location.pathname`, then asks
+the document API for that discovered source.
+
+Because browser paths mirror source paths, ordinary relative Markdown links keep
+their repository meaning. For example, a link from `pages/example/README.md` to
+`guides/getting-started.md` opens
+`/pages/example/guides/getting-started.md`.
 
 ## Syntax highlighting
 
@@ -88,7 +110,7 @@ Beautiful Mermaid supports flowcharts, state diagrams, sequence diagrams, class 
 - Sanitized generated markup
 - Print-friendly styles
 - Reading progress and estimated read time
-- URL-addressable navigation across nested Markdown trees
+- Path-addressable navigation with native collapsible verticals
 - Zero cumulative layout shift during startup
 
 ## Structure
@@ -102,7 +124,7 @@ markdown/
 ├── pages/                # Documents being read
 ├── document.md           # Markdown document source
 ├── index.html            # Page shell
-├── server.js             # Bun server and Markdown discovery API
+├── server.js             # Bun shell routes and Markdown discovery API
 ├── script.js             # Imports, rendering, and interactions
 ├── styles.css            # Visual system, layout, and responsive styles
 └── README.md              # Usage reference
