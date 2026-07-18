@@ -160,7 +160,8 @@ markdown/
 ├── pages/                # Documents being read
 ├── src/
 │   ├── catalog.js        # Document catalog and Markdown discovery
-│   └── sidebar.js        # Sidebar model, rendering, and interactions
+│   ├── sidebar.js        # Sidebar model, rendering, and interactions
+│   └── theme.js          # Theme preference and toggle behavior
 ├── document.md           # Markdown document source
 ├── index.html            # Page shell
 ├── server.js             # Bun shell and document API routes
@@ -173,8 +174,8 @@ Markdown files own document content. `server.js` parses startup input and expose
 Bun routes; `src/catalog.js` resolves the supplied directory declarations into a
 document catalog and owns filesystem discovery. `index.html` owns the page shell.
 `styles.css` owns presentation and layout. `src/sidebar.js` owns the document
-sidebar. `script.js` owns document navigation, rendering, and reader-level
-interactions.
+sidebar. `src/theme.js` owns the active theme and persisted preference.
+`script.js` owns document navigation, rendering, and reader-level interactions.
 
 ## Documentation
 

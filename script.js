@@ -1,4 +1,5 @@
 import { createSidebar } from "./src/sidebar.js";
+import { currentTheme, onThemeChange } from "./src/theme.js";
 
 const [
   { Marked },
@@ -27,18 +28,13 @@ const page = document.querySelector(".page");
 const output = document.querySelector("#document");
 const status = document.querySelector(".status");
 const progress = document.querySelector(".progress");
-const themeToggle = document.querySelector("#theme-toggle");
-const preferredDark = matchMedia("(prefers-color-scheme: dark)").matches;
 const preferredReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-let theme = localStorage.getItem("markdown-theme") || (preferredDark ? "dark" : "light");
 let highlighter;
 let source = "";
 let selectedDocumentPath;
 let documentRequest = 0;
 let renderVersion = 0;
 let activeViewTransition;
-
-root.dataset.theme = theme;
 
 async function renderDocument() {
   const currentRender = ++renderVersion;
@@ -70,12 +66,12 @@ async function renderDocument() {
 
           token.highlighted = highlighter.codeToHtml(token.text, {
             lang: language,
-            theme: theme === "dark" ? "github-dark" : "github-light",
+            theme: currentTheme === "dark" ? "github-dark" : "github-light",
           });
         } catch {
           token.highlighted = highlighter.codeToHtml(token.text, {
             lang: "text",
-            theme: theme === "dark" ? "github-dark" : "github-light",
+            theme: currentTheme === "dark" ? "github-dark" : "github-light",
           });
         }
       },
@@ -118,7 +114,7 @@ async function renderDocument() {
     });
 
     const diagramTheme = fromShikiTheme(
-      highlighter.getTheme(theme === "dark" ? "github-dark" : "github-light")
+      highlighter.getTheme(currentTheme === "dark" ? "github-dark" : "github-light")
     );
 
     for (const [id, diagramSource] of diagrams) {
@@ -323,10 +319,7 @@ const sidebar = createSidebar({
   onSelectDocument: navigateFromSidebar,
 });
 
-themeToggle.addEventListener("click", async () => {
-  theme = theme === "dark" ? "light" : "dark";
-  root.dataset.theme = theme;
-  localStorage.setItem("markdown-theme", theme);
+onThemeChange(async () => {
   if (selectedDocumentPath) await renderDocument();
 });
 

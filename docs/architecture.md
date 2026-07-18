@@ -216,6 +216,14 @@ The module exposes only `setSelectedPath(path)` and `close()` to the reader. Its
 internal DOM elements, path-to-link map, tree rendering, and interaction state
 remain private to the sidebar.
 
+### `src/theme.js`: theme preference
+
+`src/theme.js` chooses the initial theme from the persisted preference or the
+operating-system color scheme, applies it to the page, and owns the theme-toggle
+interaction. It exposes the current theme to the renderer and notifies its
+caller through a registered change callback; the caller remains responsible for
+rerendering content.
+
 ### `script.js`: ES-module rendering runtime
 
 The final `<script type="module" src="/script.js"></script>` loads the runtime.
@@ -291,10 +299,10 @@ independently. Browsers without `document.startViewTransition`, initial page
 loads, and users who request reduced motion take the same update path without
 animation.
 
-The initial theme comes from `localStorage` when the reader has selected one
-before. Otherwise it comes from `prefers-color-scheme`. Assigning the result to
-`data-theme` activates the matching CSS variables before the document is
-revealed.
+`src/theme.js` takes the initial theme from `localStorage` when the reader has
+selected one before. Otherwise it uses `prefers-color-scheme`. Assigning the
+result to `data-theme` activates the matching CSS variables before the document
+is revealed.
 
 ### 2. Create or reuse the Shiki highlighter
 
@@ -366,8 +374,8 @@ browser side effect; it does not send data over the network.
 
 The page-level interactions are registered separately:
 
-- The theme button mutates the in-memory `theme`, persists the choice in
-  `localStorage`, changes `data-theme`, and reruns `renderDocument()`.
+- `src/theme.js` handles the theme button, persists the choice in `localStorage`,
+  and changes `data-theme`. Its reader callback reruns `renderDocument()`.
 - The navigation toggle, close control, scrim, and Escape key mutate
   `data-navigation` for the narrow-screen drawer. Wide-screen disclosure is a
   CSS hover and focus-within behavior and does not add navigation state.
@@ -399,7 +407,7 @@ The core runtime state includes five values:
 
 | State | Owner | Lifetime | Consequence |
 | --- | --- | --- | --- |
-| `theme` | `script.js` | Current page | Selects Shiki and page colors |
+| `theme` | `src/theme.js` | Current page | Selects Shiki and page colors |
 | Theme preference | `localStorage` | Future visits | Overrides the OS preference |
 | `highlighter` | `script.js` | Current page | Reuses loaded themes and grammars |
 | Selected document path | URL pathname and `script.js` | Current history entry | Selects the index link and source request |
