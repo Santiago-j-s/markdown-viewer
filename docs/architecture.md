@@ -35,9 +35,10 @@ code.
 The implementation choices follow from that portability goal:
 
 - **Bun provides the single entry point.** One small server file can serve the
-  reader, discover the Markdown beside it, and return selected documents. Its
-  paths are relative to `server.js`, so copying the reader and documents to a
-  different directory does not require machine-specific configuration.
+  reader, discover Markdown below the working directory, mount additional local
+  directories, and return selected documents. The bundled home document remains
+  relative to `server.js`; working content and local configuration remain
+  relative to `Bun.cwd`.
 - **Browser libraries come from pinned CDN URLs.** The copied directory does
   not need a package manifest, lockfile, dependency installation, `node_modules`,
   or a generated bundle. Exact top-level versions avoid silently adopting a new
@@ -59,13 +60,16 @@ browser dependencies and accept the corresponding install or build workflow.
 
 ### Content roots and repository policy
 
-The two discovered directories have different intended roles:
+The reader has two built-in source roles:
 
-- `docs/` contains documentation about Markdown Reader itself. These pages
-  explain and maintain the reader implementation.
-- `pages/` contains the documentation that a copied reader exists to present.
-  In the eventual private team repository, this directory is expected to be
-  tracked and shared normally.
+- `document.md` beside `server.js` is the stable home document.
+- `pages/` below `Bun.cwd` contains the documentation being presented.
+
+An untracked `markdown.local.json` below `Bun.cwd` can add machine-local roots.
+Each configured key is both a public URL namespace and the source of its
+humanized navigation label. `--dirs` replaces those configured roots for one
+run, while `--add-dirs` appends temporary roots. Neither option removes the
+built-in `pages/` root.
 
 This public repository tracks an empty `pages/` placeholder but ignores its
 contents because real rendered content may be private and should not be
@@ -75,7 +79,8 @@ created from the reader should remove `pages/.gitignore` and commit the content.
 
 The runtime deliberately discovers `pages/` regardless of whether Git tracks
 it. Content-root behavior belongs to the reader; visibility and sharing policy
-belong to the repository containing it.
+belong to the repository containing it. This repository's `docs/` directory
+maintains the reader itself but is not a rendered root by default.
 
 ## File responsibilities
 
@@ -134,18 +139,33 @@ CSS.
 
 ### Markdown sources: document content
 
-`document.md` is the default document. Every `.md` file below `docs/` and
-`pages/` is also readable, including files in nested directories. Their relative
-paths are both filesystem locations and public document identities.
+`document.md` beside `server.js` is the default document. Every `.md` file below
+the working directory's `pages/` root and any configured roots is also readable,
+including files in nested directories. A mounted root's key and source-relative
+path form its public document identity without exposing its filesystem location.
 
-### `server.js`: discovery and text delivery
+### `src/catalog.js` and `server.js`: discovery and text delivery
 
-The Bun server scans `docs/**/*.md` and `pages/**/*.md` and adds `document.md`
-when it exists. `GET /api/documents` returns those relative paths. The browser
-uses them to construct the navigation index and to validate pathname selections.
+At startup, `server.js` parses command-line options with `util.parseArgs`, reads
+local configuration when applicable, and applies precedence in one top-to-bottom
+flow. It passes the stable home source, base directory, and selected directory
+declarations to `src/catalog.js`; the catalog has no knowledge of CLI options or
+local configuration.
 
-The reader shell is served at `/`, `/docs/*`, and `/pages/*`. Root selects
-`document.md`; paths below `/docs/` and `/pages/` mirror canonical source paths.
+The catalog resolves those declarations into document roots, derives their
+labels and stable shell route patterns once, and exposes `listDocuments` and
+`findDocument` operations over them. Request-time filesystem discovery remains
+fresh without reconstructing startup configuration or reinterpreting root keys.
+`server.js` associates the catalog's shell routes with `index.html` and keeps the
+API response construction visible.
+
+`GET /api/documents` returns the home identity plus each root's key, label, and
+current document paths. The browser uses that structure to construct the
+navigation index and validate pathname selections.
+
+The reader shell is served at `/`, `/pages/*`, and each configured root's
+namespace. Root selects `document.md`; mounted paths combine the root key with
+the path relative to its source directory.
 The wildcard shell routes do not read Markdown directly. They let a direct
 document URL boot the browser runtime, which then checks the pathname against
 the discovered catalog and requests the source through the API.
@@ -200,18 +220,20 @@ or DOM elements created by earlier steps.
 
 ### 1. Discover documents, select a path, and choose a theme
 
-The browser receives canonical Markdown paths from `/api/documents` and inserts
-their segments into a nested `Map`. Document nodes retain their canonical source
-paths while displaying humanized labels, such as `Home` for `document.md` and
-`Architecture` for `docs/architecture.md`. Labels therefore remain readable
-without becoming server paths or document identities.
+The browser receives the structured roots and canonical Markdown paths from
+`/api/documents` and inserts their relative segments into a nested `Map`. Root
+labels come from the server catalog; document nodes retain their canonical paths
+while displaying humanized labels. Labels therefore remain readable without
+becoming filesystem paths or document identities.
 
-A first-level `pages/<vertical>/README.md` is an index for that vertical. The
+A first-level `<root>/<vertical>/README.md` is an index for that vertical. The
 runtime renders it as the first `Overview` link beneath a collapsible vertical
-heading rather than exposing `README` as a label. The heading is a native button
-that changes only descendant visibility. Category directories are native text
-labels, and documents are native links. The current document's vertical expands
-automatically while other verticals remain collapsed.
+heading rather than exposing `README` as a label. A `README.md` directly below a
+root becomes that root's overview. Root labels remain permanently visible; the
+heading for each vertical is a native button that changes only descendant
+visibility. Category directories are native text labels, and documents are
+native links. The current document's vertical expands automatically while other
+verticals remain collapsed.
 
 The index uses ordinary lists, links, buttons, and `aria-current`. Indentation
 carries hierarchy without guide lines. Vertical headings use stronger type,
@@ -387,10 +409,10 @@ associated reserved dimensions are what prevent cumulative layout shift.
 
 ### Replace document content
 
-Edit `document.md` to change the default document. Add the documents the reader
-should present below `pages/`; use `docs/` only for documentation about the
-reader itself. Reload after adding or moving a file so the browser receives a
-fresh catalog.
+Edit the `document.md` beside `server.js` to change the stable home document. Add
+working-directory content below `pages/`, or add machine-local roots through
+`markdown.local.json`. Reload after adding or moving a file so the browser
+receives a fresh document list.
 
 ### Change the color system
 
@@ -435,13 +457,15 @@ change.
   command, without installing project dependencies or running a build.
 - Markdown remains ordinary repository content; adding or moving a page does
   not require maintaining a generated catalog.
-- All filesystem behavior remains relative to the copied reader rather than a
-  machine-specific path or external configuration.
-- `pages/` remains the first-class root for documents being presented. Its
+- The home document remains relative to `server.js`; `pages/`, local
+  configuration, and configured relative paths remain relative to `Bun.cwd`.
+- Machine-specific roots stay in the ignored `markdown.local.json` or in
+  command-line arguments rather than entering tracked reader configuration.
+- `pages/` remains the built-in root for documents being presented. Its
   ignored status in this public repository must not be interpreted as runtime
   behavior or as a reason to remove its support.
-- `docs/` remains the home of self-referential reader documentation rather than
-  the primary content collection of a copied reader.
+- `docs/` remains the tracked home of self-referential reader documentation but
+  is not discovered as a rendered root by default.
 - Do not insert Marked output before sanitizing it.
 - Do not insert Beautiful Mermaid output before sanitizing it as SVG.
 - Do not render diagrams before their placeholder elements exist.
@@ -454,7 +478,7 @@ change.
   shell remains stable while article content and reading time change.
 - Do not use humanized index labels as server paths; retain canonical discovered
   paths on link elements and in browser history.
-- Keep browser document paths aligned with repository-relative source paths so
+- Keep browser document paths aligned with each root's source-relative paths so
   direct loads and relative Markdown links preserve the same identity.
 - Do not turn an arbitrary shell pathname or document API query into a
   filesystem read; retain the server-side discovered-path check.

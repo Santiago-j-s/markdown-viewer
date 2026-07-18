@@ -1,0 +1,6 @@
+{
+  "directories": {
+    "project-one": "~/projects/project-one/docs",
+    "project-two": "../project-two/docs"
+  }
+}

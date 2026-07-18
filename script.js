@@ -1,11 +1,9 @@
-const defaultDocumentPath = "document.md";
-
 const [
   { Marked },
   { default: DOMPurify },
   { bundledLanguages, getSingletonHighlighter },
   { fromShikiTheme, renderMermaidSVG },
-  documentPaths,
+  documentCatalog,
 ] = await Promise.all([
   import("https://cdn.jsdelivr.net/npm/marked@16.1.1/+esm"),
   import("https://cdn.jsdelivr.net/npm/dompurify@3.2.6/+esm"),
@@ -16,7 +14,11 @@ const [
     return response.json();
   }),
 ]);
-const availableDocumentPaths = new Set(documentPaths);
+const defaultDocumentPath = documentCatalog.home;
+const availableDocumentPaths = new Set([
+  documentCatalog.home,
+  ...documentCatalog.roots.flatMap(({ documents }) => documents),
+]);
 const minorTitleWords = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"]);
 
 function humanizePathSegment(segment) {
@@ -30,33 +32,49 @@ function humanizePathSegment(segment) {
 
 const documentIndex = new Map();
 
-for (const path of documentPaths) {
-  const verticalIndex = path.match(/^pages\/([^/]+)\/README\.md$/i);
-  const segments = path === defaultDocumentPath
-    ? [{ key: path, label: "Home" }]
-    : verticalIndex
-      ? [
-          { key: "pages", label: "Pages" },
-          { key: verticalIndex[1], label: humanizePathSegment(verticalIndex[1]) },
-        ]
-      : path.split("/").map((segment) => ({
-          key: segment,
-          label: humanizePathSegment(segment),
-        }));
+documentIndex.set(defaultDocumentPath, {
+  label: "Home",
+  path: defaultDocumentPath,
+  children: new Map(),
+});
 
-  let children = documentIndex;
-  let node;
-  for (const [segmentIndex, segment] of segments.entries()) {
-    node = children.get(segment.key);
-    if (!node) {
-      node = { label: segment.label, children: new Map() };
-      children.set(segment.key, node);
+for (const root of documentCatalog.roots) {
+  const rootNode = {
+    label: root.label,
+    isRoot: true,
+    children: new Map(),
+  };
+  documentIndex.set(root.key, rootNode);
+
+  for (const path of root.documents) {
+    const relativePath = path.slice(root.key.length + 1);
+    if (/^README\.md$/i.test(relativePath)) {
+      rootNode.overviewPath = path;
+      continue;
     }
-    if (segmentIndex === 1 && segments[0].key === "pages") node.isVertical = true;
-    children = node.children;
+
+    const verticalIndex = relativePath.match(/^([^/]+)\/README\.md$/i);
+    const segments = verticalIndex
+      ? [verticalIndex[1]]
+      : relativePath.split("/");
+
+    let children = rootNode.children;
+    let node;
+    for (const [segmentIndex, segment] of segments.entries()) {
+      node = children.get(segment);
+      if (!node) {
+        node = { label: humanizePathSegment(segment), children: new Map() };
+        children.set(segment, node);
+      }
+      if (segmentIndex === 0 && (verticalIndex || segments.length > 1)) {
+        node.isVertical = true;
+      }
+      children = node.children;
+    }
+
+    if (verticalIndex) node.overviewPath = path;
+    else node.path = path;
   }
-  if (verticalIndex) node.overviewPath = path;
-  else node.path = path;
 }
 
 const root = document.documentElement;
@@ -386,9 +404,27 @@ function renderDocumentList(nodes, depth = 0) {
   for (const node of nodes.values()) {
     const item = document.createElement("li");
     const hasChildren = node.children.size > 0;
+    const hasNestedContent = node.isRoot || hasChildren || node.overviewPath;
     item.className = node.isVertical
       ? "document-group-item document-vertical"
-      : hasChildren ? "document-group-item" : "document-item";
+      : hasNestedContent ? "document-group-item" : "document-item";
+
+    const childList = hasNestedContent
+      ? renderDocumentList(node.children, depth + 1)
+      : undefined;
+
+    if (node.overviewPath) {
+      const overviewItem = document.createElement("li");
+      const overviewLink = document.createElement("a");
+      overviewItem.className = "document-item";
+      overviewLink.className = "document-link";
+      overviewLink.textContent = "Overview";
+      overviewLink.href = documentURL(node.overviewPath);
+      overviewLink.dataset.documentPath = node.overviewPath;
+      documentLinkByPath.set(node.overviewPath, overviewLink);
+      overviewItem.append(overviewLink);
+      childList.prepend(overviewItem);
+    }
 
     if (node.isVertical) {
       const heading = document.createElement("button");
@@ -401,27 +437,13 @@ function renderDocumentList(nodes, depth = 0) {
       heading.innerHTML = '<span class="document-vertical-title"></span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg>';
       heading.querySelector(".document-vertical-title").textContent = node.label;
 
-      const childList = renderDocumentList(node.children, depth + 1);
       childList.id = listId;
-
-      if (node.overviewPath) {
-        const overviewItem = document.createElement("li");
-        const overviewLink = document.createElement("a");
-        overviewItem.className = "document-item";
-        overviewLink.className = "document-link";
-        overviewLink.textContent = "Overview";
-        overviewLink.href = documentURL(node.overviewPath);
-        overviewLink.dataset.documentPath = node.overviewPath;
-        documentLinkByPath.set(node.overviewPath, overviewLink);
-        overviewItem.append(overviewLink);
-        childList.prepend(overviewItem);
-      }
 
       item.append(heading, childList);
       setVerticalExpanded(item, false);
     } else {
       const label = node.path ? document.createElement("a") : document.createElement("span");
-      label.className = hasChildren ? "document-group" : "document-link";
+      label.className = hasNestedContent ? "document-group" : "document-link";
       label.textContent = node.label;
 
       if (node.path) {
@@ -432,7 +454,7 @@ function renderDocumentList(nodes, depth = 0) {
       }
 
       item.append(label);
-      if (hasChildren) item.append(renderDocumentList(node.children, depth + 1));
+      if (childList) item.append(childList);
     }
     list.append(item);
   }
