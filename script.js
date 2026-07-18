@@ -310,9 +310,10 @@ async function navigateToDocument(path, {
 }
 
 /**
- * @param {string} path
+ * @param {object} selection
+ * @param {string} selection.path
  */
-function navigateFromSidebar(path) {
+function navigateFromSidebar({ path }) {
   void navigateToDocument(path, { focusDocument: true });
 }
 

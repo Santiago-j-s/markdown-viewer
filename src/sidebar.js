@@ -59,21 +59,6 @@ const minorTitleWords = new Set([
 /** @typedef {DocumentNode | OverviewNode | GroupNode | VerticalNode} DocumentIndexNode */
 
 /**
- * @typedef {object} Sidebar
- * @property {HTMLElement} pageRoot
- * @property {HTMLElement} indexContainer
- * @property {HTMLButtonElement} toggle
- * @property {HTMLButtonElement} closeButton
- * @property {HTMLButtonElement} scrim
- * @property {HTMLTemplateElement} templates
- * @property {Map<string, DocumentIndexNode>} documentIndex
- * @property {Map<string, HTMLAnchorElement>} linksByPath
- * @property {(path: string) => string} documentURL
- * @property {(path: string) => void} onSelectDocument
- * @property {number} verticalId
- */
-
-/**
  * @param {string} segment
  */
 function humanizePathSegment(segment) {
@@ -178,15 +163,17 @@ function createDocumentIndex(catalog) {
 }
 
 /**
- * @param {Sidebar} sidebar
  * @param {boolean} open
  */
-function setOpen(sidebar, open) {
-  if (open) sidebar.pageRoot.dataset.navigation = "open";
-  else delete sidebar.pageRoot.dataset.navigation;
+function setOpen(open) {
+  const pageRoot = document.documentElement;
+  const toggle = document.querySelector("#navigation-toggle");
 
-  sidebar.toggle.ariaExpanded = String(open);
-  sidebar.toggle.ariaLabel = open
+  if (open) pageRoot.dataset.navigation = "open";
+  else delete pageRoot.dataset.navigation;
+
+  toggle.ariaExpanded = String(open);
+  toggle.ariaLabel = open
     ? "Close document navigation"
     : "Open document navigation";
 }
@@ -203,99 +190,134 @@ function setVerticalExpanded(vertical, expanded) {
 }
 
 /**
- * @param {Sidebar} sidebar
- * @param {Map<string, DocumentIndexNode>} nodes
- * @param {HTMLUListElement} list
+ * @param {object} options
+ * @param {DocumentIndexNode} options.node
+ * @param {(path: string) => string} options.documentURL
+ * @param {string} options.nodeId
  */
-function renderDocumentNodes(sidebar, nodes, list) {
-  for (const node of nodes.values()) {
-    let item;
+function renderNode({ node, documentURL, nodeId }) {
+  const templates = document.querySelector("#document-index-templates").content;
 
-    switch (node.type) {
-      case "document": {
-        item = sidebar.templates.content
-          .querySelector('[data-document-template="document"]')
-          .cloneNode(true);
+  switch (node.type) {
+    case "document": {
+      const item = templates
+        .querySelector('[data-document-template="document"]')
+        .cloneNode(true);
 
-        const link = item.querySelector(".document-link");
-        link.textContent = node.label;
-        link.href = sidebar.documentURL(node.path);
-        link.dataset.documentPath = node.path;
-        sidebar.linksByPath.set(node.path, link);
-        break;
-      }
-
-      case "overview": {
-        item = sidebar.templates.content
-          .querySelector('[data-document-template="overview"]')
-          .cloneNode(true);
-
-        const link = item.querySelector(".document-link");
-        link.href = sidebar.documentURL(node.path);
-        link.dataset.documentPath = node.path;
-        sidebar.linksByPath.set(node.path, link);
-        break;
-      }
-
-      case "group": {
-        item = sidebar.templates.content
-          .querySelector('[data-document-template="group"]')
-          .cloneNode(true);
-        item.querySelector(".document-group").textContent = node.label;
-        renderDocumentNodes(
-          sidebar,
-          node.children,
-          item.querySelector(".document-list"),
-        );
-        break;
-      }
-
-      case "vertical": {
-        item = sidebar.templates.content
-          .querySelector('[data-document-template="vertical"]')
-          .cloneNode(true);
-
-        const heading = item.querySelector(".document-vertical-heading");
-        const childList = item.querySelector(".document-list");
-        const listId = `document-vertical-${++sidebar.verticalId}`;
-
-        heading.dataset.verticalLabel = node.label;
-        heading.setAttribute("aria-controls", listId);
-        heading.querySelector(".document-vertical-title").textContent = node.label;
-        childList.id = listId;
-
-        renderDocumentNodes(sidebar, node.children, childList);
-        setVerticalExpanded(item, false);
-        break;
-      }
+      const link = item.querySelector(".document-link");
+      link.textContent = node.label;
+      link.href = documentURL(node.path);
+      link.dataset.documentPath = node.path;
+      return item;
     }
 
-    list.append(item);
+    case "overview": {
+      const item = templates
+        .querySelector('[data-document-template="overview"]')
+        .cloneNode(true);
+
+      const link = item.querySelector(".document-link");
+      link.href = documentURL(node.path);
+      link.dataset.documentPath = node.path;
+      return item;
+    }
+
+    case "group": {
+      const item = templates
+        .querySelector('[data-document-template="group"]')
+        .cloneNode(true);
+      const renderedChildren = [...node.children.values()].map((child, index) =>
+        renderNode({
+          node: child,
+          documentURL,
+          nodeId: `${nodeId}-${index}`,
+        })
+      );
+
+      item.querySelector(".document-group").textContent = node.label;
+      item.querySelector(".document-list").append(...renderedChildren);
+      return item;
+    }
+
+    case "vertical": {
+      const item = templates
+        .querySelector('[data-document-template="vertical"]')
+        .cloneNode(true);
+      const renderedChildren = [...node.children.values()].map((child, index) =>
+        renderNode({
+          node: child,
+          documentURL,
+          nodeId: `${nodeId}-${index}`,
+        })
+      );
+
+      const heading = item.querySelector(".document-vertical-heading");
+      const childList = item.querySelector(".document-list");
+      const listId = `document-vertical-${nodeId}`;
+
+      heading.dataset.verticalLabel = node.label;
+      heading.setAttribute("aria-controls", listId);
+      heading.querySelector(".document-vertical-title").textContent = node.label;
+      childList.id = listId;
+      childList.append(...renderedChildren);
+
+      setVerticalExpanded(item, false);
+      return item;
+    }
   }
 }
 
 /**
- * @param {Sidebar} sidebar
- * @param {string | undefined} path
+ * @param {object} options
+ * @param {Map<string, DocumentIndexNode>} options.documentIndex
+ * @param {(path: string) => string} options.documentURL
  */
-function setSelectedPath(sidebar, path) {
-  sidebar.indexContainer
+function renderDocumentIndex({ documentIndex, documentURL }) {
+  const indexContainer = document.querySelector("#document-index");
+  const renderedNodes = [...documentIndex.values()].map((node, index) =>
+    renderNode({
+      node,
+      documentURL,
+      nodeId: String(index),
+    })
+  );
+
+  const documentList = document.createElement("ul");
+  documentList.className = "document-list";
+  documentList.append(...renderedNodes);
+  indexContainer.append(documentList);
+
+  return new Map(
+    [...indexContainer.querySelectorAll("a[data-document-path]")]
+      .map((link) => [link.dataset.documentPath, link]),
+  );
+}
+
+/**
+ * @param {object} options
+ * @param {Map<string, HTMLAnchorElement>} options.linksByPath
+ * @param {string | undefined} options.path
+ */
+function setSelectedPath({ linksByPath, path }) {
+  const indexContainer = document.querySelector("#document-index");
+  indexContainer
     .querySelector('[aria-current="page"]')
     ?.removeAttribute("aria-current");
-  const currentLink = sidebar.linksByPath.get(path);
+  const currentLink = linksByPath.get(path);
   currentLink?.setAttribute("aria-current", "page");
 
   const currentVertical = currentLink?.closest(".document-vertical");
-  for (const vertical of sidebar.indexContainer.querySelectorAll(".document-vertical")) {
+  for (const vertical of indexContainer.querySelectorAll(".document-vertical")) {
     setVerticalExpanded(vertical, vertical === currentVertical);
   }
 }
 
 /**
- * @param {Sidebar} sidebar
- * @param {MouseEvent} event
+ * @param {object} options
+ * @param {MouseEvent} options.event
+ * @param {(selection: { path: string }) => void} options.onSelectDocument
  */
-function handleIndexClick(sidebar, event) {
+function handleIndexClick({ event, onSelectDocument }) {
   const target = /** @type {Element} */ (event.target);
   const toggle = target.closest(".document-vertical-heading");
   if (toggle) {
@@ -315,61 +337,47 @@ function handleIndexClick(sidebar, event) {
   ) return;
 
   event.preventDefault();
-  sidebar.onSelectDocument(link.dataset.documentPath);
+  onSelectDocument({ path: link.dataset.documentPath });
 }
 
 /**
- * @param {Sidebar} sidebar
- * @param {KeyboardEvent} event
+ * @param {object} options
+ * @param {KeyboardEvent} options.event
  */
-function handleKeydown(sidebar, event) {
-  if (event.key !== "Escape" || sidebar.pageRoot.dataset.navigation !== "open") return;
+function handleKeydown({ event }) {
+  if (event.key !== "Escape" || document.documentElement.dataset.navigation !== "open") return;
 
-  setOpen(sidebar, false);
-  sidebar.toggle.focus();
+  setOpen(false);
+  document.querySelector("#navigation-toggle").focus();
 }
 
 /**
  * @param {object} options
  * @param {DocumentCatalog} options.catalog
  * @param {(path: string) => string} options.documentURL
- * @param {(path: string) => void} options.onSelectDocument
+ * @param {(selection: { path: string }) => void} options.onSelectDocument
  */
 export function createSidebar({ catalog, documentURL, onSelectDocument }) {
-  /** @type {Sidebar} */
-  const sidebar = {
-    pageRoot: document.documentElement,
-    indexContainer: document.querySelector("#document-index"),
-    toggle: document.querySelector("#navigation-toggle"),
-    closeButton: document.querySelector("#navigation-close"),
-    scrim: document.querySelector("#navigation-scrim"),
-    templates: document.querySelector("#document-index-templates"),
+  const linksByPath = renderDocumentIndex({
     documentIndex: createDocumentIndex(catalog),
-    linksByPath: new Map(),
     documentURL,
-    onSelectDocument,
-    verticalId: 0,
-  };
+  });
 
-  const documentList = document.createElement("ul");
-  documentList.className = "document-list";
-  renderDocumentNodes(sidebar, sidebar.documentIndex, documentList);
-  sidebar.indexContainer.append(documentList);
-  sidebar.indexContainer.addEventListener("click", (event) => {
-    handleIndexClick(sidebar, event);
+  document.querySelector("#document-index").addEventListener("click", (event) => {
+    handleIndexClick({ event, onSelectDocument });
   });
-  sidebar.toggle.addEventListener("click", () => {
-    setOpen(sidebar, sidebar.pageRoot.dataset.navigation !== "open");
+  document.querySelector("#navigation-toggle").addEventListener("click", () => {
+    setOpen(document.documentElement.dataset.navigation !== "open");
   });
-  sidebar.closeButton.addEventListener("click", () => setOpen(sidebar, false));
-  sidebar.scrim.addEventListener("click", () => setOpen(sidebar, false));
+  document.querySelector("#navigation-close").addEventListener("click", () => setOpen(false));
+  document.querySelector("#navigation-scrim").addEventListener("click", () => setOpen(false));
   addEventListener("keydown", (event) => {
-    handleKeydown(sidebar, event);
+    handleKeydown({ event });
   });
 
   return {
     /** @param {string | undefined} path */
-    setSelectedPath: (path) => setSelectedPath(sidebar, path),
-    close: () => setOpen(sidebar, false),
+    setSelectedPath: (path) => setSelectedPath({ linksByPath, path }),
+    close: () => setOpen(false),
   };
 }
