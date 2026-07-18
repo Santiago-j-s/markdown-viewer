@@ -49,6 +49,31 @@
         </button>
       </div>
       <nav class="document-index" id="document-index" aria-label="Document index"></nav>
+
+      <template id="document-index-templates">
+        <li data-document-template="document" class="document-item">
+          <a class="document-link"></a>
+        </li>
+
+        <li data-document-template="group" class="document-group-item">
+          <span class="document-group"></span>
+          <ul class="document-list document-list-nested"></ul>
+        </li>
+
+        <li data-document-template="vertical" class="document-group-item document-vertical">
+          <button class="document-vertical-heading" type="button">
+            <span class="document-vertical-title"></span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="m4.5 6 3.5 3.5L11.5 6"></path>
+            </svg>
+          </button>
+          <ul class="document-list document-list-nested"></ul>
+        </li>
+
+        <li data-document-template="overview" class="document-item">
+          <a class="document-link">Overview</a>
+        </li>
+      </template>
     </aside>
   </div>
 

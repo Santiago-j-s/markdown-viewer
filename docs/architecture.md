@@ -2,11 +2,12 @@
 
 ## Purpose and scope
 
-`server.js`, the Markdown sources, `index.html`, `styles.css`, and `script.js`
-are the canonical implementation of Markdown Reader. Markdown files own document
-content, the server owns filesystem discovery and text delivery, the HTML file
-owns the page shell, the stylesheet owns presentation and layout, and the
-browser script owns navigation, rendering, and interactions. The browser fetches
+`server.js`, the Markdown sources, `index.html`, `styles.css`, `script.js`, and
+the modules below `src/` are the canonical implementation of Markdown Reader.
+Markdown files own document content, the server owns filesystem discovery and
+text delivery, the HTML file owns the page shell, the stylesheet owns
+presentation and layout, the sidebar module owns document browsing, and the
+browser entry point owns document navigation and rendering. The browser fetches
 the pinned CDN dependencies and constructs the finished reading surface. There
 is no package manifest, separate build step, or generated output.
 
@@ -197,6 +198,24 @@ The shell gives CSS stable elements to size before asynchronous dependencies
 finish loading. The header may be displayed immediately, but the page, footer,
 status text, and theme control do not become visible until rendering finishes.
 
+### `src/sidebar.js`: document browsing
+
+`src/sidebar.js` derives the navigation tree from the browser document catalog,
+renders it into the existing shell, and owns sidebar selection, vertical
+expansion, drawer state, and its toggle, close, scrim, Escape, and link
+interactions. Its caller supplies the canonical document URL function and the
+action to perform when a document is selected.
+
+The tree is a discriminated union of document, overview, group, and vertical
+nodes. Roots are top-level groups, and each `README.md` becomes an overview
+child. Inert templates in `index.html` define the corresponding DOM shapes;
+`src/sidebar.js` selects a shape, binds its node, and recursively renders its
+children.
+
+The module exposes only `setSelectedPath(path)` and `close()` to the reader. Its
+internal DOM elements, path-to-link map, tree rendering, and interaction state
+remain private to the sidebar.
+
 ### `script.js`: ES-module rendering runtime
 
 The final `<script type="module" src="/script.js"></script>` loads the runtime.
@@ -206,8 +225,9 @@ loaded at a nested document path.
 `script.js` loads the document catalog while loading Marked, DOMPurify, Shiki,
 and Beautiful Mermaid concurrently from pinned jsDelivr URLs. The dynamic
 imports leave remote module loading to the browser instead of Bun's frontend
-bundler. The script owns URL selection, document loading, parsing, generated
-markup, runtime interaction, and the transition to the ready state.
+bundler. The script creates the sidebar and owns URL selection, document loading,
+parsing, generated markup, reader-level interaction, and the transition to the
+ready state.
 
 Rendering waits for the CDN dependencies and local document API, so both an
 internet connection and `server.js` remain runtime requirements. A plain static
@@ -221,10 +241,10 @@ or DOM elements created by earlier steps.
 ### 1. Discover documents, select a path, and choose a theme
 
 The browser receives the structured roots and canonical Markdown paths from
-`/api/documents` and inserts their relative segments into a nested `Map`. Root
-labels come from the server catalog; document nodes retain their canonical paths
-while displaying humanized labels. Labels therefore remain readable without
-becoming filesystem paths or document identities.
+`/api/documents`. The sidebar inserts their relative segments into a nested
+`Map`. Root labels come from the server catalog; document nodes retain their
+canonical paths while displaying humanized labels. Labels therefore remain
+readable without becoming filesystem paths or document identities.
 
 A first-level `<root>/<vertical>/README.md` is an index for that vertical. The
 runtime renders it as the first `Overview` link beneath a collapsible vertical
